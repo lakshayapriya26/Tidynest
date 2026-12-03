@@ -8,6 +8,8 @@ import type {
   FileQueryOptions,
   OrganizationOperation,
   OrganizationMoveRequest,
+  ProposedMove,
+  ScanProgress,
 } from '../types';
 
 /**
@@ -137,6 +139,7 @@ export interface FileRepository {
 
   getOrganizationOperations(): Promise<OrganizationOperation[]>;
   applyOrganization(moves: OrganizationMoveRequest[]): Promise<OrganizationOperation>;
+  planOrganization?(moves: ProposedMove[]): Promise<ProposedMove[]>;
   undoOrganization(operationId: number): Promise<OrganizationOperation>;
   
   // === Scan Operations (Desktop Only) ===
@@ -145,11 +148,23 @@ export interface FileRepository {
    * Scan a folder and return the discovered files
    * This is only implemented in the desktop SQLite version
    */
-  scanFolder?(path: string): Promise<FileRecord[]>;
+  scanFolder?(
+    path: string,
+    onProgress?: (progress: ScanProgress) => void,
+  ): Promise<FileRecord[]>;
   
   /**
    * Save scan results to the database
    * This is only implemented in the desktop SQLite version
    */
   saveScanResults?(files: FileRecord[]): Promise<void>;
+
+  selectFolder?(): Promise<string>;
+  selectDestinationFolder?(): Promise<string>;
+  restoreSelectedFolders?(
+    defaultFolderId: number | null,
+    destinationPath: string,
+  ): Promise<void>;
+  getSetting?(key: string): Promise<string | null>;
+  setSetting?(key: string, value: string): Promise<void>;
 }

@@ -63,6 +63,12 @@ export interface DashboardStats {
   largest_files: FileRecord[];
 }
 
+export interface ScanProgress {
+  current_file: string;
+  files_scanned: number;
+  total_files: number;
+}
+
 // Filter options for file queries
 export interface FileFilters {
   search?: string;
@@ -89,14 +95,14 @@ export interface FileQueryOptions {
 }
 
 // Operation status
- export type OperationStatus = 'completed' | 'partially_completed' | 'failed' | 'undone';
+ export type OperationStatus = 'pending' | 'completed' | 'partially_completed' | 'failed' | 'undone';
 
 // Individual file operation
 export interface FileOperation {
   file_id: number;
   original_path: string;
   destination_path: string;
-  status: 'completed' | 'failed' | 'undone';
+  status: 'pending' | 'completed' | 'failed' | 'undone';
   error?: string;
 }
 
@@ -121,6 +127,8 @@ export interface ProposedMove {
   category_name: string;
   is_duplicate: boolean;
   conflict_resolution?: 'skip' | 'rename';
+  preview_status?: 'ready' | 'will_skip' | 'failed';
+  preview_error?: string;
 }
 
 export interface OrganizationMoveRequest {

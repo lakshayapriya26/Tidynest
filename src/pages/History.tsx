@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { sampleRepository } from '../data/sampleRepository'
+import { fileRepository } from '../data/repository'
 import type { OrganizationOperation } from '../types'
 
 function formatDate(value: string) {
@@ -10,18 +10,28 @@ export function History() {
   const [operations, setOperations] = useState<OrganizationOperation[]>([])
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
   const [error, setError] = useState('')
+  const [undoingId, setUndoingId] = useState<number | null>(null)
 
-  const load = async () => setOperations(await sampleRepository.getOrganizationOperations())
+  const load = async () => {
+    try {
+      setOperations(await fileRepository.getOrganizationOperations())
+    } catch (err) {
+      setError(`Could not load operation history: ${String(err)}`)
+    }
+  }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { void load() }, [])
 
   const undo = async (id: number) => {
     setError('')
+    setUndoingId(id)
     try {
-      await sampleRepository.undoOrganization(id)
+      await fileRepository.undoOrganization(id)
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setUndoingId(null)
     }
   }
 
@@ -33,6 +43,8 @@ export function History() {
       ) : operations.map(operation => (
         <section key={operation.id} className="overflow-hidden rounded-lg border border-slate-700 bg-slate-875">
           <button
+            type="button"
+            aria-expanded={expanded.has(operation.id)}
             onClick={() => setExpanded(previous => {
               const next = new Set(previous)
               next.has(operation.id) ? next.delete(operation.id) : next.add(operation.id)
@@ -53,7 +65,14 @@ export function History() {
               <div className="mb-3 flex items-center justify-between">
                 <p className="text-sm text-gray-400">{operation.successful_files} successful • {operation.failed_files} failed</p>
                 {operation.file_operations.some(item => item.status === 'completed') && (
-                  <button onClick={() => undo(operation.id)} className="rounded-lg bg-[#F59E0B] px-3 py-1.5 text-sm font-semibold text-[#422006]">Undo</button>
+                  <button
+                    type="button"
+                    disabled={undoingId === operation.id}
+                    onClick={() => undo(operation.id)}
+                    className="rounded-lg bg-[#F59E0B] px-3 py-1.5 text-sm font-semibold text-[#422006] disabled:cursor-wait disabled:opacity-50"
+                  >
+                    {undoingId === operation.id ? 'Undoing...' : 'Undo'}
+                  </button>
                 )}
               </div>
               <div className="space-y-2">

@@ -8,11 +8,69 @@ import { Favorites } from './pages/Favorites'
 import { Organize } from './pages/Organize'
 import { History } from './pages/History'
 import { Settings } from './pages/Settings'
-import { loadAppSettings, saveAppSettings, type AppSettings } from './lib/appSettings'
+import {
+  DEFAULT_DESKTOP_APP_SETTINGS,
+  loadAppSettings,
+  parseAppSettings,
+  saveAppSettings,
+  type AppSettings,
+} from './lib/appSettings'
+import { fileRepository, isDesktopEnvironment } from './data/repository'
 
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard')
-  const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings())
+  const [settings, setSettings] = useState<AppSettings>(() =>
+    isDesktopEnvironment ? DEFAULT_DESKTOP_APP_SETTINGS : loadAppSettings(),
+  )
+  const [settingsReady, setSettingsReady] = useState(!isDesktopEnvironment)
+  const [startupError, setStartupError] = useState('')
+
+  useEffect(() => {
+    if (!isDesktopEnvironment || !fileRepository.getSetting) return
+    let active = true
+    void fileRepository.getSetting('appSettings')
+      .then(saved => {
+        if (active) {
+          setSettings(parseAppSettings(saved, DEFAULT_DESKTOP_APP_SETTINGS))
+        }
+      })
+      .catch(error => {
+        if (active) setStartupError(`Could not load desktop settings: ${String(error)}`)
+      })
+      .finally(() => {
+        if (active) setSettingsReady(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!settingsReady || startupError) return
+    if (!isDesktopEnvironment) {
+      saveAppSettings(settings)
+      return
+    }
+    if (!fileRepository.setSetting) return
+    void fileRepository.setSetting('appSettings', JSON.stringify(settings))
+      .catch(error => setStartupError(`Could not save desktop settings: ${String(error)}`))
+  }, [settings, settingsReady, startupError])
+
+  useEffect(() => {
+    if (!isDesktopEnvironment || !settingsReady || startupError) return
+    if (!fileRepository.restoreSelectedFolders) return
+    void fileRepository.restoreSelectedFolders(
+      settings.defaultWatchedFolderId,
+      settings.defaultDestination,
+    ).catch(error => {
+      setStartupError(`Could not restore the selected folders: ${String(error)}`)
+    })
+  }, [
+    settings.defaultWatchedFolderId,
+    settings.defaultDestination,
+    settingsReady,
+    startupError,
+  ])
 
   useEffect(() => {
     const root = document.documentElement
@@ -33,7 +91,6 @@ function App() {
 
   const handleSettingsChange = (nextSettings: AppSettings) => {
     setSettings(nextSettings)
-    saveAppSettings(nextSettings)
   }
 
   const renderPage = () => {
@@ -65,7 +122,18 @@ function App() {
 
   return (
     <AppShell currentPage={currentPage} onPageChange={setCurrentPage}>
-      {renderPage()}
+      {isDesktopEnvironment && !settingsReady ? (
+        <p className="text-gray-300">Opening the local TidyNest database...</p>
+      ) : (
+        <>
+          {startupError && (
+            <div role="alert" className="mb-4 rounded-lg border border-red-800 bg-red-950 p-3 text-red-300">
+              {startupError}
+            </div>
+          )}
+          {renderPage()}
+        </>
+      )}
     </AppShell>
   )
 }

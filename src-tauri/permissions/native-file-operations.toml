@@ -4,7 +4,12 @@ description = "Allows the main window to use the app's selected-folder scanner a
 commands.allow = [
   "select_folder",
   "select_destination_folder",
+  "restore_source_folder",
+  "restore_destination_folder",
+  "clear_source_folder",
+  "clear_destination_folder",
   "scan_folder",
+  "preview_safe_moves",
   "apply_safe_moves",
   "undo_safe_moves",
 ]

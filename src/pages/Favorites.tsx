@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { sampleRepository } from '../data/sampleRepository'
+import { fileRepository } from '../data/repository'
 import { FilterBar } from '../components/library/FilterBar'
 import { FileCard } from '../components/library/FileCard'
 import { FileList } from '../components/library/FileList'
@@ -40,8 +40,8 @@ export function Favorites() {
       setError('')
       
       const [allFiles, allCategories] = await Promise.all([
-        sampleRepository.getFavorites(),
-        sampleRepository.getCategories(),
+        fileRepository.getFavorites(),
+        fileRepository.getCategories(),
       ])
       
       setFiles(allFiles)
@@ -55,7 +55,7 @@ export function Favorites() {
 
   const loadFilteredFiles = async () => {
     try {
-      const filtered = await sampleRepository.getFavorites({
+      const filtered = await fileRepository.getFavorites({
         filters: {
           search: searchQuery || undefined,
           category_id: selectedCategory,
@@ -70,7 +70,7 @@ export function Favorites() {
 
   const handleToggleFavorite = async (fileId: number) => {
     try {
-      await sampleRepository.toggleFavorite(fileId)
+      await fileRepository.toggleFavorite(fileId)
       // Reload files to reflect the change
       loadFilteredFiles()
     } catch (err) {

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import { isTauri } from '@tauri-apps/api/core'
 import packageMetadata from '../../package.json'
-import { sampleRepository } from '../data/sampleRepository'
-import type { Category, WatchedFolder } from '../types'
+import { fileRepository, isDesktopEnvironment } from '../data/repository'
+import type { Category, ScanProgress, WatchedFolder } from '../types'
 import type { AppSettings, ThemePreference } from '../lib/appSettings'
 
 interface SettingsProps {
@@ -10,7 +9,7 @@ interface SettingsProps {
   onSettingsChange: (settings: AppSettings) => void
 }
 
-const isDesktop = isTauri()
+const isDesktop = isDesktopEnvironment
 const SAMPLE_FOLDER_CHOICES = [
   '/Demo Folders/Design Assets',
   '/Demo Folders/Project Materials',
@@ -39,30 +38,82 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
   const [categories, setCategories] = useState<Category[]>([])
   const [folderError, setFolderError] = useState('')
   const [folderNotice, setFolderNotice] = useState('')
+  const [scanningFolderId, setScanningFolderId] = useState<number | null>(null)
+  const [scanProgress, setScanProgress] = useState<ScanProgress | null>(null)
 
   useEffect(() => {
-    Promise.all([sampleRepository.getWatchedFolders(), sampleRepository.getCategories()])
+    Promise.all([fileRepository.getWatchedFolders(), fileRepository.getCategories()])
       .then(([watchedFolders, allCategories]) => {
         setFolders(watchedFolders)
         setCategories(allCategories)
       })
-      .catch(error => setFolderError(`Could not load sample folders: ${String(error)}`))
+      .catch(error => setFolderError(`Could not load watched folders: ${String(error)}`))
   }, [])
 
   const updateSettings = (update: Partial<AppSettings>) => {
     onSettingsChange({ ...settings, ...update })
   }
 
-  const addSampleFolder = async (path: string) => {
+  const addDemoFolder = async (path: string) => {
     setFolderError('')
     setFolderNotice('')
     try {
-      const folder = await sampleRepository.addWatchedFolder(path)
-      setFolders(await sampleRepository.getWatchedFolders())
+      const folder = await fileRepository.addWatchedFolder(path)
+      setFolders(await fileRepository.getWatchedFolders())
       updateSettings({ defaultWatchedFolderId: settings.defaultWatchedFolderId ?? folder.id })
       setFolderNotice(`${folderName(path)} added as a virtual demo folder.`)
     } catch (error) {
-      setFolderError(`Could not add sample folder: ${String(error)}`)
+      setFolderError(`Could not add demo folder: ${String(error)}`)
+    }
+  }
+
+  const selectNativeFolder = async () => {
+    setFolderError('')
+    setFolderNotice('')
+    try {
+      if (!fileRepository.selectFolder) throw new Error('Native folder selection is unavailable')
+      const path = await fileRepository.selectFolder()
+      const folder = await fileRepository.addWatchedFolder(path)
+      setFolders(await fileRepository.getWatchedFolders())
+      updateSettings({ defaultWatchedFolderId: folder.id })
+      setFolderNotice(`${folderName(path)} selected. Scan it to add its files to TidyNest.`)
+    } catch (error) {
+      setFolderError(`Could not select a folder: ${String(error)}`)
+    }
+  }
+
+  const selectNativeDestination = async () => {
+    setFolderError('')
+    setFolderNotice('')
+    try {
+      if (!fileRepository.selectDestinationFolder || !fileRepository.restoreSelectedFolders) {
+        throw new Error('Native destination folder selection is unavailable')
+      }
+      const path = await fileRepository.selectDestinationFolder()
+      await fileRepository.restoreSelectedFolders(settings.defaultWatchedFolderId, path)
+      updateSettings({ defaultDestination: path })
+      setFolderNotice(`${folderName(path)} saved as the organization destination.`)
+    } catch (error) {
+      setFolderError(`Could not select the destination folder: ${String(error)}`)
+    }
+  }
+
+  const scanWatchedFolder = async (folder: WatchedFolder) => {
+    setFolderError('')
+    setFolderNotice('')
+    setScanProgress(null)
+    setScanningFolderId(folder.id)
+    try {
+      if (!fileRepository.scanFolder) throw new Error('Native folder scanning is unavailable')
+      updateSettings({ defaultWatchedFolderId: folder.id })
+      const files = await fileRepository.scanFolder(folder.path, setScanProgress)
+      setFolders(await fileRepository.getWatchedFolders())
+      setFolderNotice(`Scanned ${files.length} file(s) in ${folderName(folder.path)}.`)
+    } catch (error) {
+      setFolderError(`Could not scan ${folderName(folder.path)}: ${String(error)}`)
+    } finally {
+      setScanningFolderId(null)
+      setScanProgress(null)
     }
   }
 
@@ -70,8 +121,8 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
     setFolderError('')
     setFolderNotice('')
     try {
-      await sampleRepository.removeWatchedFolder(folderId)
-      const updatedFolders = await sampleRepository.getWatchedFolders()
+      await fileRepository.removeWatchedFolder(folderId)
+      const updatedFolders = await fileRepository.getWatchedFolders()
       setFolders(updatedFolders)
       if (settings.defaultWatchedFolderId === folderId) {
         updateSettings({ defaultWatchedFolderId: updatedFolders[0]?.id ?? null })
@@ -90,7 +141,11 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
         <h2 className="text-2xl font-bold text-gray-50">Settings</h2>
-        <p className="mt-1 text-sm text-gray-400">Preferences are saved in this browser on this device.</p>
+        <p className="mt-1 text-sm text-gray-400">
+          {isDesktop
+            ? 'Desktop preferences are stored locally in the TidyNest database.'
+            : 'Browser preferences are saved in this browser on this device.'}
+        </p>
       </div>
 
       <Section title="Appearance">
@@ -134,24 +189,33 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
         {isDesktop && (
           <div className="flex flex-col gap-3 rounded-lg border border-slate-600 bg-slate-900 p-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-gray-300">
-              Native folder selection and scanning are pending compilation and desktop testing; this page does not claim they are available.
+              Native folder selection and scanning are implemented but still require desktop runtime testing. Choose a folder you want TidyNest to scan.
             </p>
-            <button type="button" disabled className="shrink-0 rounded-lg border border-slate-600 px-3 py-2 text-sm text-gray-500 disabled:cursor-not-allowed">
-              Select folder (pending)
+            <button
+              type="button"
+              onClick={selectNativeFolder}
+              className="shrink-0 rounded-lg bg-[#F59E0B] px-3 py-2 text-sm font-medium text-[#422006] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FDE68A]"
+            >
+              Select folder
             </button>
+          </div>
+        )}
+        {isDesktop && scanProgress && (
+          <div className="rounded-lg border border-slate-700 bg-slate-900 p-3 text-sm text-gray-300" role="status">
+            Scanning {scanProgress.files_scanned} of {scanProgress.total_files} file(s): {scanProgress.current_file || 'Preparing...'}
           </div>
         )}
         {folderError && <p role="alert" className="text-sm text-red-300">{folderError}</p>}
         {folderNotice && <p role="status" className="text-sm text-emerald-300">{folderNotice}</p>}
         <div className="space-y-3">
-          {folders.length === 0 && <p className="text-sm text-gray-400">No sample folders are currently watched.</p>}
+          {folders.length === 0 && <p className="text-sm text-gray-400">No {isDesktop ? 'watched' : 'demo'} folders are currently listed.</p>}
           {folders.map(folder => (
             <article key={folder.id} className="flex flex-col gap-3 rounded-lg border border-slate-700 bg-slate-900/50 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <p className="truncate font-medium text-gray-100">{folderName(folder.path)}</p>
                 <p className="mt-1 break-all text-sm text-gray-400">{folder.path}</p>
                 <p className="mt-2 text-xs text-gray-500">
-                  Status: {isDesktop ? 'Native integration pending' : 'Virtual sample folder'}
+                  Status: {isDesktop ? 'Native folder' : 'Virtual sample folder'}
                   {' · '}
                   Last scanned: {folder.last_scanned_at ? new Date(folder.last_scanned_at).toLocaleString() : 'Not scanned'}
                 </p>
@@ -166,6 +230,16 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
                   />
                   Default
                 </label>
+                {isDesktop && (
+                  <button
+                    type="button"
+                    disabled={scanningFolderId !== null}
+                    onClick={() => scanWatchedFolder(folder)}
+                    className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-gray-300 hover:border-lavender-400 disabled:cursor-wait disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F59E0B]"
+                  >
+                    {scanningFolderId === folder.id ? 'Scanning...' : 'Scan'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => removeFolder(folder.id)}
@@ -183,13 +257,13 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
               <button
                 key={path}
                 type="button"
-                onClick={() => addSampleFolder(path)}
+                onClick={() => addDemoFolder(path)}
                 className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-gray-200 hover:border-lavender-400 hover:bg-slate-850 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F59E0B]"
               >
-                Add sample: {folderName(path)}
+                Add demo: {folderName(path)}
               </button>
             ))}
-            {availableSampleFolders.length === 0 && <p className="text-sm text-gray-400">All virtual sample folders are already added.</p>}
+            {availableSampleFolders.length === 0 && <p className="text-sm text-gray-400">All virtual demo folders are already added.</p>}
           </div>
         )}
       </Section>
@@ -198,11 +272,24 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
         <label className="block">
           <span className="font-medium text-gray-200">Default destination</span>
           <Description>Used as the starting destination in Organize. It does not move files by itself.</Description>
-          <input
-            value={settings.defaultDestination}
-            onChange={event => updateSettings({ defaultDestination: event.target.value })}
-            className="mt-3 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-gray-100 focus:outline-none focus:ring-2 focus:ring-lavender-400"
-          />
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <input
+              aria-label="Default organization destination"
+              value={settings.defaultDestination}
+              readOnly={isDesktop}
+              onChange={event => updateSettings({ defaultDestination: event.target.value })}
+              className="min-w-0 flex-1 rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-gray-100 read-only:text-gray-300 focus:outline-none focus:ring-2 focus:ring-lavender-400"
+            />
+            {isDesktop && (
+              <button
+                type="button"
+                onClick={selectNativeDestination}
+                className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-gray-200 hover:border-lavender-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F59E0B]"
+              >
+                Choose destination...
+              </button>
+            )}
+          </div>
         </label>
         <fieldset>
           <legend className="font-medium text-gray-200">Category folder structure</legend>
@@ -227,7 +314,7 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
         </fieldset>
         <fieldset>
           <legend className="font-medium text-gray-200">Duplicate filenames</legend>
-          <Description>Rename keeps both files; Skip leaves the conflicting sample move unapplied.</Description>
+          <Description>Rename keeps both files with a safe alternative name; Skip leaves conflicting moves unapplied.</Description>
           <div className="mt-3 flex flex-wrap gap-4">
             {(['rename', 'skip'] as const).map(value => (
               <label key={value} className="flex items-center gap-2 text-gray-300">
@@ -259,7 +346,7 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
         <ul className="list-disc space-y-2 pl-5 text-sm leading-6 text-gray-300">
           <li>TidyNest is designed as a local-first application.</li>
           <li>Personal files should remain on your computer. Browser demo actions only update virtual sample records.</li>
-          <li>Actual desktop file operations require the native Tauri application and remain pending compilation and desktop testing.</li>
+          <li>Actual desktop file operations require the native Tauri application; native runtime testing remains pending.</li>
           <li>The app provides no automatic file deletion.</li>
           <li>Organization changes require reviewing the plan and an explicit Apply action; the optional extra confirmation is controlled above.</li>
         </ul>

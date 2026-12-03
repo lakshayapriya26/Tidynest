@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use crate::categorization::{get_category_for_extension, is_incomplete_download};
 
@@ -14,7 +14,7 @@ pub struct ScannedFile {
     pub category: String,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ScanProgress {
     pub current_file: String,
     pub files_scanned: usize,
@@ -218,7 +218,7 @@ mod tests {
             ("xyz", "Other"),
         ];
         
-        for (ext, _) in extensions.iter().copied() {
+        for (ext, expected_category) in extensions {
             let file = dir.join(format!("test.{}", ext));
             let mut f = File::create(&file).unwrap();
             f.write_all(b"test").unwrap();
@@ -226,7 +226,7 @@ mod tests {
         
         let files = scan_directory(dir, None).unwrap();
         
-        for (ext, expected_category) in extensions.iter().copied() {
+        for (ext, expected_category) in extensions {
             assert!(files.iter().any(|f| 
                 f.extension.as_deref() == Some(ext) && f.category == expected_category
             ));

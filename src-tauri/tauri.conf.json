@@ -28,6 +28,13 @@
       }
     }
   },
+  "plugins": {
+    "sql": {
+      "preload": [
+        "sqlite:tidynest.db"
+      ]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

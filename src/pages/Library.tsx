@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { sampleRepository } from '../data/sampleRepository'
+import { fileRepository } from '../data/repository'
 import { FilterBar } from '../components/library/FilterBar'
 import { FileCard } from '../components/library/FileCard'
 import { FileList } from '../components/library/FileList'
@@ -27,6 +27,10 @@ export function Library({ categoryId }: { categoryId?: number }) {
     loadData()
   }, [])
 
+  useEffect(() => {
+    setSelectedCategory(categoryId)
+  }, [categoryId])
+
   // Reload when filters change
   useEffect(() => {
     if (!isLoading) {
@@ -40,8 +44,8 @@ export function Library({ categoryId }: { categoryId?: number }) {
       setError('')
       
       const [allFiles, allCategories] = await Promise.all([
-        sampleRepository.getFiles({ filters: { category_id: categoryId } }),
-        sampleRepository.getCategories(),
+        fileRepository.getFiles({ filters: { category_id: categoryId } }),
+        fileRepository.getCategories(),
       ])
       
       setFiles(allFiles)
@@ -55,7 +59,7 @@ export function Library({ categoryId }: { categoryId?: number }) {
 
   const loadFilteredFiles = async () => {
     try {
-      const filtered = await sampleRepository.getFiles({
+      const filtered = await fileRepository.getFiles({
         filters: {
           search: searchQuery || undefined,
           category_id: selectedCategory,
@@ -70,7 +74,7 @@ export function Library({ categoryId }: { categoryId?: number }) {
 
   const handleToggleFavorite = async (fileId: number) => {
     try {
-      await sampleRepository.toggleFavorite(fileId)
+      await fileRepository.toggleFavorite(fileId)
       // Reload files to reflect the change
       loadFilteredFiles()
     } catch (err) {

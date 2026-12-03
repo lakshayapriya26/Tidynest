@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { sampleRepository } from '../data/sampleRepository'
+import { fileRepository } from '../data/repository'
 import { formatBytes } from '../lib/utils'
 import type { FileRecord, FileSource } from '../types'
 
@@ -26,8 +26,8 @@ export function Sources() {
     try {
       setIsLoading(true)
       setError('')
-      const allFiles = await sampleRepository.getFiles()
-      const sourceRecords = await Promise.all(allFiles.map(file => sampleRepository.getFileSource(file.id)))
+      const allFiles = await fileRepository.getFiles()
+      const sourceRecords = await Promise.all(allFiles.map(file => fileRepository.getFileSource(file.id)))
       const allSources = sourceRecords.filter((source): source is FileSource => source !== null)
       setFiles(allFiles)
       setSources(allSources)
@@ -107,12 +107,12 @@ export function Sources() {
   const handleSourceClick = async (filter: string | null) => {
     if (!filter) {
       setSelectedSource(null)
-      setFiles(await sampleRepository.getFiles())
+      setFiles(await fileRepository.getFiles())
       return
     }
 
     setSelectedSource(filter)
-    const allFiles = await sampleRepository.getFiles()
+    const allFiles = await fileRepository.getFiles()
     setFiles(allFiles.filter(file => {
       const source = sources.find(item => item.file_id === file.id)
       if (filter === 'pinterest.com') return source?.website === filter

@@ -43,7 +43,7 @@ export function AppShell({ children, currentPage, onPageChange }: AppShellProps)
                 )}
               </div>
               <span className="text-right text-xs text-gray-500">
-                Native file operations: pending compilation and desktop testing
+                Native commands are implemented; desktop runtime testing is pending
               </span>
             </div>
           </header>

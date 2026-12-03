@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { sampleRepository } from '../data/sampleRepository'
+import { fileRepository } from '../data/repository'
 import { StatCard } from '../components/dashboard/StatCard'
 import { CategoryStorageChart } from '../components/dashboard/CategoryStorageChart'
 import { RecentFilesList } from '../components/dashboard/RecentFilesList'
@@ -19,7 +19,7 @@ export function Dashboard() {
     try {
       setIsLoading(true)
       setError('')
-      const data = await sampleRepository.getDashboardStats()
+      const data = await fileRepository.getDashboardStats()
       setStats(data)
     } catch (err) {
       setError(`Failed to load dashboard stats: ${err}`)

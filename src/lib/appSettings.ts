@@ -28,15 +28,23 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultWatchedFolderId: 1,
 }
 
+export const DEFAULT_DESKTOP_APP_SETTINGS: AppSettings = {
+  ...DEFAULT_APP_SETTINGS,
+  defaultDestination: '',
+  defaultWatchedFolderId: null,
+  categoryFolderNames: { ...DEFAULT_APP_SETTINGS.categoryFolderNames },
+}
+
 const STORAGE_KEY = 'tidynest.app.settings'
 
-export function loadAppSettings(): AppSettings {
-  if (typeof localStorage === 'undefined') return { ...DEFAULT_APP_SETTINGS }
+export function parseAppSettings(
+  serialized: string | null,
+  fallback: AppSettings = DEFAULT_APP_SETTINGS,
+): AppSettings {
+  if (!serialized) return { ...fallback, categoryFolderNames: { ...fallback.categoryFolderNames } }
   try {
-    const saved = localStorage.getItem(STORAGE_KEY)
-    if (!saved) return { ...DEFAULT_APP_SETTINGS }
-    const parsed: Partial<AppSettings> | null = JSON.parse(saved)
-    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_APP_SETTINGS }
+    const parsed: Partial<AppSettings> | null = JSON.parse(serialized)
+    if (!parsed || typeof parsed !== 'object') return { ...fallback }
     const savedCategoryFolderNames = parsed.categoryFolderNames &&
       typeof parsed.categoryFolderNames === 'object' &&
       !Array.isArray(parsed.categoryFolderNames)
@@ -47,27 +55,32 @@ export function loadAppSettings(): AppSettings {
         .filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
     )
     return {
-      ...DEFAULT_APP_SETTINGS,
+      ...fallback,
       ...parsed,
       theme: parsed.theme === 'light' || parsed.theme === 'system' ? parsed.theme : 'dark',
       defaultDestination: typeof parsed.defaultDestination === 'string'
         ? parsed.defaultDestination
-        : DEFAULT_APP_SETTINGS.defaultDestination,
+        : fallback.defaultDestination,
       duplicateHandling: parsed.duplicateHandling === 'skip' ? 'skip' : 'rename',
       confirmBeforeMove: typeof parsed.confirmBeforeMove === 'boolean'
         ? parsed.confirmBeforeMove
-        : DEFAULT_APP_SETTINGS.confirmBeforeMove,
+        : fallback.confirmBeforeMove,
       defaultWatchedFolderId: typeof parsed.defaultWatchedFolderId === 'number' || parsed.defaultWatchedFolderId === null
         ? parsed.defaultWatchedFolderId
-        : DEFAULT_APP_SETTINGS.defaultWatchedFolderId,
+        : fallback.defaultWatchedFolderId,
       categoryFolderNames: {
-        ...DEFAULT_APP_SETTINGS.categoryFolderNames,
+        ...fallback.categoryFolderNames,
         ...categoryFolderNames,
       },
     }
   } catch {
-    return { ...DEFAULT_APP_SETTINGS }
+    return { ...fallback, categoryFolderNames: { ...fallback.categoryFolderNames } }
   }
+}
+
+export function loadAppSettings(): AppSettings {
+  if (typeof localStorage === 'undefined') return { ...DEFAULT_APP_SETTINGS }
+  return parseAppSettings(localStorage.getItem(STORAGE_KEY))
 }
 
 export function saveAppSettings(settings: AppSettings): void {

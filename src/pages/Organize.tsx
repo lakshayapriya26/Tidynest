@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { sampleRepository } from '../data/sampleRepository'
-import type { Category, FileRecord, ProposedMove } from '../types'
+import { fileRepository, isDesktopEnvironment } from '../data/repository'
+import type { Category, FileRecord, OrganizationOperation, ProposedMove } from '../types'
 import type { AppSettings } from '../lib/appSettings'
 
 const folderName = (category: string) => category === 'Editing Assets and Plugins' ? 'Editing Assets' : category
@@ -12,23 +12,35 @@ function splitName(name: string) {
     : { stem: name, extension: '' }
 }
 
+function comparablePath(path: string) {
+  return path.replace(/\\/g, '/').replace(/\/+$/, '').toLocaleLowerCase()
+}
+
 function uniqueVirtualPath(requested: string, fileId: number, files: FileRecord[], planned: ProposedMove[]) {
   let destination = requested
-  const { stem, extension } = splitName(requested.split('/').pop() || '')
-  const directory = requested.includes('/') ? requested.slice(0, requested.lastIndexOf('/')) : ''
+  const separator = requested.includes('\\') ? '\\' : '/'
+  const { stem, extension } = splitName(requested.split(/[\\/]/).pop() || '')
+  const lastSeparator = Math.max(requested.lastIndexOf('/'), requested.lastIndexOf('\\'))
+  const directory = lastSeparator >= 0 ? requested.slice(0, lastSeparator) : ''
   let suffix = 2
   while (
-    files.some(file => file.id !== fileId && file.path.toLowerCase() === destination.toLowerCase()) ||
-    planned.some(move => move.file_id !== fileId && move.destination_path.toLowerCase() === destination.toLowerCase())
+    files.some(file => file.id !== fileId && comparablePath(file.path) === comparablePath(destination)) ||
+    planned.some(move => move.file_id !== fileId && comparablePath(move.destination_path) === comparablePath(destination))
   ) {
-    destination = `${directory ? `${directory}/` : ''}${stem} (${suffix++})${extension}`
+    destination = `${directory ? `${directory}${separator}` : ''}${stem} (${suffix++})${extension}`
   }
   return destination
 }
 
 function isVirtualPathOccupied(requested: string, fileId: number, files: FileRecord[], planned: ProposedMove[]) {
-  return files.some(file => file.id !== fileId && file.path.toLowerCase() === requested.toLowerCase()) ||
-    planned.some(move => move.file_id !== fileId && move.destination_path.toLowerCase() === requested.toLowerCase())
+  return files.some(file => file.id !== fileId && comparablePath(file.path) === comparablePath(requested)) ||
+    planned.some(move => move.file_id !== fileId && comparablePath(move.destination_path) === comparablePath(requested))
+}
+
+function joinDestination(root: string, category: string, fileName: string) {
+  const separator = root.includes('\\') ? '\\' : '/'
+  const cleanRoot = root.replace(/[\\/]+$/, '')
+  return [cleanRoot, category, fileName].join(separator)
 }
 
 interface OrganizeProps {
@@ -42,15 +54,19 @@ export function Organize({ settings, onSettingsChange }: OrganizeProps) {
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [root, setRoot] = useState(settings.defaultDestination)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [previewMoves, setPreviewMoves] = useState<ProposedMove[]>([])
+  const [planning, setPlanning] = useState(false)
   const [applying, setApplying] = useState(false)
-  const [result, setResult] = useState<Awaited<ReturnType<typeof sampleRepository.applyOrganization>> | null>(null)
+  const [result, setResult] = useState<OrganizationOperation | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    Promise.all([sampleRepository.getFiles(), sampleRepository.getCategories()]).then(([allFiles, allCategories]) => {
-      setFiles(allFiles)
-      setCategories(allCategories)
-    })
+    Promise.all([fileRepository.getFiles(), fileRepository.getCategories()])
+      .then(([allFiles, allCategories]) => {
+        setFiles(allFiles)
+        setCategories(allCategories)
+      })
+      .catch(err => setError(`Could not load organization data: ${String(err)}`))
   }, [])
 
   const grouped = useMemo(() => categories.map(category => ({
@@ -65,7 +81,7 @@ export function Organize({ settings, onSettingsChange }: OrganizeProps) {
       const category = categories.find(item => item.id === file.category_id)
       const categoryName = folderName(category?.name || 'Other')
       const categoryFolder = settings.categoryFolderNames[file.category_id] || categoryName
-      const requested = `${root.replace(/\/+$/, '')}/${categoryFolder}/${file.name}`
+      const requested = joinDestination(root, categoryFolder, file.name)
       const destinationPath = settings.duplicateHandling === 'rename'
         ? uniqueVirtualPath(requested, file.id, files, moves)
         : requested
@@ -100,12 +116,43 @@ export function Organize({ settings, onSettingsChange }: OrganizeProps) {
     })
   }
 
+  const openPreview = async () => {
+    setError('')
+    setPlanning(true)
+    try {
+      let planned = proposed
+      if (isDesktopEnvironment) {
+        if (!fileRepository.planOrganization || !fileRepository.restoreSelectedFolders) {
+          throw new Error('Native organization preview is unavailable')
+        }
+        await fileRepository.restoreSelectedFolders(settings.defaultWatchedFolderId, root)
+        planned = await fileRepository.planOrganization(proposed)
+      }
+      setPreviewMoves(planned)
+      setConfirmOpen(true)
+    } catch (err) {
+      setError(`Could not prepare the organization preview: ${String(err)}`)
+    } finally {
+      setPlanning(false)
+    }
+  }
+
   const apply = async () => {
+    if (!root.trim()) {
+      setError('Select a destination folder before applying the organization plan.')
+      return
+    }
     if (settings.confirmBeforeMove && !window.confirm('Apply the organization plan shown in the preview?')) return
     setApplying(true)
     setError('')
     try {
-      const operation = await sampleRepository.applyOrganization(proposed.map(move => ({
+      if (isDesktopEnvironment) {
+        if (!fileRepository.restoreSelectedFolders) {
+          throw new Error('Native folder access is unavailable')
+        }
+        await fileRepository.restoreSelectedFolders(settings.defaultWatchedFolderId, root)
+      }
+      const operation = await fileRepository.applyOrganization(previewMoves.map(move => ({
         file_id: move.file_id,
         destination_path: move.destination_path,
         conflict_resolution: move.conflict_resolution,
@@ -113,7 +160,7 @@ export function Organize({ settings, onSettingsChange }: OrganizeProps) {
       setResult(operation)
       setSelected(new Set())
       setConfirmOpen(false)
-      setFiles(await sampleRepository.getFiles())
+      setFiles(await fileRepository.getFiles())
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -121,19 +168,52 @@ export function Organize({ settings, onSettingsChange }: OrganizeProps) {
     }
   }
 
+  const selectDestination = async () => {
+    setError('')
+    try {
+      if (!fileRepository.selectDestinationFolder || !fileRepository.restoreSelectedFolders) {
+        throw new Error('Native destination folder selection is unavailable')
+      }
+      const path = await fileRepository.selectDestinationFolder()
+      await fileRepository.restoreSelectedFolders(settings.defaultWatchedFolderId, path)
+      setRoot(path)
+      onSettingsChange({ ...settings, defaultDestination: path })
+    } catch (err) {
+      setError(`Could not select the destination folder: ${String(err)}`)
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="rounded-lg border border-slate-700 bg-slate-875 p-4">
         <div className="flex flex-col gap-3">
-          <label className="text-sm font-medium text-gray-200">Base destination folder</label>
-          <input
-            value={root}
-            onChange={event => {
-              setRoot(event.target.value)
-              onSettingsChange({ ...settings, defaultDestination: event.target.value })
-            }}
-            className="rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-gray-100"
-          />
+          <label htmlFor="organization-destination" className="text-sm font-medium text-gray-200">Base destination folder</label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              id="organization-destination"
+              value={root}
+              readOnly={isDesktopEnvironment}
+              onChange={event => {
+                setRoot(event.target.value)
+                onSettingsChange({ ...settings, defaultDestination: event.target.value })
+              }}
+              className="min-w-0 flex-1 rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-gray-100 read-only:text-gray-300"
+            />
+            {isDesktopEnvironment && (
+              <button
+                type="button"
+                onClick={selectDestination}
+                className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-gray-200 hover:border-lavender-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F59E0B]"
+              >
+                Choose destination...
+              </button>
+            )}
+          </div>
+          {isDesktopEnvironment && (
+            <p className="text-xs text-gray-400">
+              Native moves are implemented but await desktop runtime testing. Choose a destination with the folder picker; moves require the preview and explicit Apply confirmation.
+            </p>
+          )}
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             {categories.map(category => (
               <label key={category.id} className="text-xs text-gray-400">
@@ -158,11 +238,11 @@ export function Organize({ settings, onSettingsChange }: OrganizeProps) {
       <div className="flex items-center justify-between">
         <p className="text-sm text-gray-300">{selected.size} file(s) selected</p>
         <button
-          disabled={selected.size === 0}
-          onClick={() => setConfirmOpen(true)}
+          disabled={planning || selected.size === 0 || !root.trim()}
+          onClick={openPreview}
           className="rounded-lg bg-[#F59E0B] px-4 py-2 font-medium text-[#422006] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Preview {selected.size} operation(s)
+          {planning ? 'Checking destination...' : `Preview ${selected.size} operation(s)`}
         </button>
       </div>
 
@@ -199,26 +279,33 @@ export function Organize({ settings, onSettingsChange }: OrganizeProps) {
               <button onClick={() => setConfirmOpen(false)} aria-label="Close">✕</button>
             </div>
             <div className="max-h-[60vh] overflow-y-auto p-4">
-              <p className="mb-3 text-sm font-medium text-[#422006]">{proposed.length} file(s) will be organized</p>
+              <p className="mb-3 text-sm font-medium text-[#422006]">
+                {previewMoves.length} file(s) in the organization plan
+              </p>
               <div className="space-y-2">
-                {proposed.map(move => (
+                {previewMoves.map(move => (
                   <div key={move.file_id} className="rounded border border-[#F59E0B]/40 bg-white/50 p-3 text-sm text-[#422006]">
                     <p>
                       <strong>{move.file_name}</strong>
-                      {move.is_duplicate && (
+                      {move.preview_status === 'will_skip' ? (
+                        <span className="ml-2 rounded bg-[#F59E0B] px-2 py-0.5 text-xs">will be skipped</span>
+                      ) : move.preview_status === 'failed' ? (
+                        <span className="ml-2 rounded bg-red-200 px-2 py-0.5 text-xs text-red-900">cannot be moved</span>
+                      ) : move.is_duplicate && (
                         <span className="ml-2 rounded bg-[#F59E0B] px-2 py-0.5 text-xs">
-                          {settings.duplicateHandling === 'rename' ? 'safe name' : 'will be skipped'}
+                          safe name
                         </span>
                       )}
                     </p>
                     <p className="break-all opacity-70">From: {move.original_path}</p>
                     <p className="break-all">To: {move.destination_path}</p>
+                    {move.preview_error && <p className="mt-1 text-red-900">{move.preview_error}</p>}
                   </div>
                 ))}
               </div>
             </div>
             <div className="flex justify-end gap-3 border-t border-[#F59E0B] bg-[#FDE68A] p-4">
-              <button onClick={() => setConfirmOpen(false)} className="rounded-lg border border-[#422006]/30 px-4 py-2 text-[#422006]">Cancel</button>
+              <button type="button" onClick={() => setConfirmOpen(false)} className="rounded-lg border border-[#422006]/30 px-4 py-2 text-[#422006]">Cancel</button>
               <button disabled={applying} onClick={apply} className="rounded-lg bg-[#F59E0B] px-4 py-2 font-semibold text-[#422006] disabled:opacity-50">
                 {applying ? 'Applying...' : 'Apply organization'}
               </button>

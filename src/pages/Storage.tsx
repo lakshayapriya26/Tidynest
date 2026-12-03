@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { sampleRepository } from '../data/sampleRepository'
+import { fileRepository } from '../data/repository'
 import { formatBytes } from '../lib/utils'
 import { StatCard } from '../components/dashboard/StatCard'
 import { CategoryStorageChart } from '../components/dashboard/CategoryStorageChart'
@@ -22,8 +22,8 @@ export function Storage() {
       setIsLoading(true)
       setError('')
       const [data, largest] = await Promise.all([
-        sampleRepository.getStorageStats(),
-        sampleRepository.getLargestFiles(10)
+        fileRepository.getStorageStats(),
+        fileRepository.getLargestFiles(10)
       ])
       setStats(data)
       setLargestFiles(largest)

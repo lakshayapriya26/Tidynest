@@ -1,0 +1,2 @@
+ALTER TABLE watched_folders
+ADD COLUMN is_watched INTEGER NOT NULL DEFAULT 1;
