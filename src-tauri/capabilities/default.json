@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Grants the main window the minimum permissions required by the app.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "native-file-operations"
+  ]
+}

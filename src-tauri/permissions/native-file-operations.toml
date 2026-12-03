@@ -1,0 +1,10 @@
+[[permission]]
+identifier = "native-file-operations"
+description = "Allows the main window to use the app's selected-folder scanner and safe organization commands."
+commands.allow = [
+  "select_folder",
+  "select_destination_folder",
+  "scan_folder",
+  "apply_safe_moves",
+  "undo_safe_moves",
+]
