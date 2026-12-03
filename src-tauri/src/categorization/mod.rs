@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 pub fn get_category_for_extension(extension: &str) -> &'static str {
     let ext = extension.to_lowercase();
     

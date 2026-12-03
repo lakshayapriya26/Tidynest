@@ -90,7 +90,9 @@ async fn choose_and_authorize_folder(app: &AppHandle, label: &str) -> Result<Pat
         .await
         .ok_or_else(|| "Folder picker did not return a result".to_string())?
         .ok_or_else(|| "No folder selected".to_string())?;
-    let path = PathBuf::from(selected.to_string_lossy().into_owned());
+    let path = selected
+        .into_path()
+        .map_err(|error| format!("Failed to resolve selected {label} folder: {error}"))?;
     let canonical = canonicalize_selected_root(&path, label)?;
     app.asset_protocol_scope()
         .allow_directory(&canonical, true)
