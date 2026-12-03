@@ -78,13 +78,17 @@ fn canonicalize_selected_root(path: &Path, label: &str) -> Result<PathBuf, Strin
     Ok(canonical)
 }
 
-fn choose_and_authorize_folder(app: &AppHandle, label: &str) -> Result<PathBuf, String> {
-    let selected = app
-        .dialog()
-        .file()
-        .block()
-        .pick_folder()
-        .map_err(|error| format!("Failed to open folder dialog: {error}"))?
+async fn choose_and_authorize_folder(app: &AppHandle, label: &str) -> Result<PathBuf, String> {
+    let (sender, mut receiver) = tauri::async_runtime::channel(1);
+    app.dialog().file().pick_folder(move |selected| {
+        if sender.try_send(selected).is_err() {
+            log::error!("Folder picker result receiver was closed");
+        }
+    });
+    let selected = receiver
+        .recv()
+        .await
+        .ok_or_else(|| "Folder picker did not return a result".to_string())?
         .ok_or_else(|| "No folder selected".to_string())?;
     let path = PathBuf::from(selected.to_string_lossy().into_owned());
     let canonical = canonicalize_selected_root(&path, label)?;
@@ -181,7 +185,7 @@ pub async fn select_folder(
     app: AppHandle,
     selected_folders: State<'_, SelectedFolders>,
 ) -> Result<String, String> {
-    let path = choose_and_authorize_folder(&app, "source")?;
+    let path = choose_and_authorize_folder(&app, "source").await?;
     selected_folders.set_source(path.clone())?;
     Ok(path.to_string_lossy().to_string())
 }
@@ -191,7 +195,7 @@ pub async fn select_destination_folder(
     app: AppHandle,
     selected_folders: State<'_, SelectedFolders>,
 ) -> Result<String, String> {
-    let path = choose_and_authorize_folder(&app, "destination")?;
+    let path = choose_and_authorize_folder(&app, "destination").await?;
     selected_folders.set_destination(path.clone())?;
     Ok(path.to_string_lossy().to_string())
 }
@@ -278,7 +282,8 @@ pub async fn apply_safe_moves(
             if path_exists(&destination) {
                 return Err("A destination conflict prevented overwriting".to_string());
             }
-            fs::rename(from, &destination).map_err(|error| format!("Move failed: {error}"))?;
+            fs::rename(&canonical_from, &destination)
+                .map_err(|error| format!("Move failed: {error}"))?;
             Ok(destination.to_string_lossy().to_string())
         })();
 

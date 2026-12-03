@@ -14,7 +14,7 @@ pub struct ScannedFile {
     pub category: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ScanProgress {
     pub current_file: String,
     pub files_scanned: usize,
@@ -218,7 +218,7 @@ mod tests {
             ("xyz", "Other"),
         ];
         
-        for (ext, expected_category) in extensions {
+        for (ext, _) in extensions.iter().copied() {
             let file = dir.join(format!("test.{}", ext));
             let mut f = File::create(&file).unwrap();
             f.write_all(b"test").unwrap();
@@ -226,7 +226,7 @@ mod tests {
         
         let files = scan_directory(dir, None).unwrap();
         
-        for (ext, expected_category) in extensions {
+        for (ext, expected_category) in extensions.iter().copied() {
             assert!(files.iter().any(|f| 
                 f.extension.as_deref() == Some(ext) && f.category == expected_category
             ));
