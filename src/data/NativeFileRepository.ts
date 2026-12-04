@@ -13,7 +13,7 @@ import type {
   WatchedFolder,
 } from '../types'
 import type { FileRepository } from './FileRepository'
-import { DEFAULT_DESKTOP_APP_SETTINGS, parseAppSettings } from '../lib/appSettings'
+import { DEFAULT_DESKTOP_APP_SETTINGS, parseStoredAppSettings } from '../lib/appSettings'
 
 const DATABASE_PATH = 'sqlite:tidynest.db'
 const CATEGORY_NAMES = [
@@ -119,34 +119,43 @@ export class NativeFileRepository implements FileRepository {
     if (!this.databasePromise) {
       this.databasePromise = this.openDatabase()
     }
-    return this.databasePromise
+    try {
+      return await this.databasePromise
+    } catch (error) {
+      this.databasePromise = null
+      throw new Error(`Database connection failed: ${String(error)}`)
+    }
   }
 
   private async openDatabase(): Promise<Database> {
-    const { default: DatabaseConstructor } = await import('@tauri-apps/plugin-sql')
-    const database = await DatabaseConstructor.load(DATABASE_PATH)
+    try {
+      const { default: DatabaseConstructor } = await import('@tauri-apps/plugin-sql')
+      const database = await DatabaseConstructor.load(DATABASE_PATH)
 
-    for (const name of CATEGORY_NAMES) {
-      await database.execute(
-        'INSERT OR IGNORE INTO categories (name) VALUES ($1)',
-        [name],
-      )
-    }
-
-    const seededCategories = await database.select<Category[]>('SELECT id, name FROM categories')
-    const seededIds = new Map(seededCategories.map(category => [category.name, category.id]))
-    for (const [name, extensions] of Object.entries(CATEGORY_EXTENSIONS)) {
-      const id = seededIds.get(name)
-      if (id === undefined) continue
-      for (const extension of extensions) {
+      for (const name of CATEGORY_NAMES) {
         await database.execute(
-          'INSERT OR IGNORE INTO extension_rules (extension, category_id) VALUES ($1, $2)',
-          [extension, id],
+          'INSERT OR IGNORE INTO categories (name) VALUES ($1)',
+          [name],
         )
       }
-    }
 
-    return database
+      const seededCategories = await database.select<Category[]>('SELECT id, name FROM categories')
+      const seededIds = new Map(seededCategories.map(category => [category.name, category.id]))
+      for (const [name, extensions] of Object.entries(CATEGORY_EXTENSIONS)) {
+        const id = seededIds.get(name)
+        if (id === undefined) continue
+        for (const extension of extensions) {
+          await database.execute(
+            'INSERT OR IGNORE INTO extension_rules (extension, category_id) VALUES ($1, $2)',
+            [extension, id],
+          )
+        }
+      }
+
+      return database
+    } catch (error) {
+      throw new Error(`Failed to open database at ${DATABASE_PATH}: ${String(error)}`)
+    }
   }
 
   private async selectFiles(query: string, values: unknown[] = []): Promise<FileRecord[]> {
@@ -551,7 +560,7 @@ export class NativeFileRepository implements FileRepository {
   private async restorePersistedFolders(): Promise<void> {
     const savedSettings = await this.getSetting('appSettings')
     if (!savedSettings) return
-    const settings = parseAppSettings(savedSettings, DEFAULT_DESKTOP_APP_SETTINGS)
+    const settings = parseStoredAppSettings(savedSettings, DEFAULT_DESKTOP_APP_SETTINGS)
     await this.restoreSelectedFolders(
       settings.defaultWatchedFolderId,
       settings.defaultDestination,
@@ -587,6 +596,8 @@ export class NativeFileRepository implements FileRepository {
       .filter(file => !scannedPaths.has(comparablePath(file.path)))
       .map(file => file.id)
 
+    await this.upsertScannedFiles(folder.id, scanned)
+
     for (let offset = 0; offset < missingIds.length; offset += 200) {
       const batch = missingIds.slice(offset, offset + 200)
       const placeholders = batch.map((_, index) => `$${index + 1}`).join(', ')
@@ -596,7 +607,6 @@ export class NativeFileRepository implements FileRepository {
       )
     }
 
-    await this.upsertScannedFiles(folder.id, scanned)
     await this.updateFolderScanTime(folder.id)
     const files = await database.select<DatabaseFile[]>(
       'SELECT * FROM files WHERE folder_id = $1 AND is_missing = 0 ORDER BY name COLLATE NOCASE',

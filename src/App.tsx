@@ -11,7 +11,7 @@ import { Settings } from './pages/Settings'
 import {
   DEFAULT_DESKTOP_APP_SETTINGS,
   loadAppSettings,
-  parseAppSettings,
+  parseStoredAppSettings,
   saveAppSettings,
   type AppSettings,
 } from './lib/appSettings'
@@ -31,7 +31,7 @@ function App() {
     void fileRepository.getSetting('appSettings')
       .then(saved => {
         if (active) {
-          setSettings(parseAppSettings(saved, DEFAULT_DESKTOP_APP_SETTINGS))
+          setSettings(parseStoredAppSettings(saved, DEFAULT_DESKTOP_APP_SETTINGS))
         }
       })
       .catch(error => {

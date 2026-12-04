@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_APP_SETTINGS, loadAppSettings, saveAppSettings } from './appSettings'
+import {
+  DEFAULT_APP_SETTINGS,
+  loadAppSettings,
+  parseStoredAppSettings,
+  saveAppSettings,
+} from './appSettings'
 
 describe('app settings', () => {
   beforeEach(() => localStorage.clear())
@@ -20,5 +25,13 @@ describe('app settings', () => {
     saveAppSettings(updated)
 
     expect(loadAppSettings()).toEqual(updated)
+  })
+
+  it('rejects malformed stored settings instead of replacing them with defaults', () => {
+    expect(() => parseStoredAppSettings('{broken')).toThrow('invalid JSON')
+    expect(() => parseStoredAppSettings('"not an object"')).toThrow('must be an object')
+    expect(() => parseStoredAppSettings('{"theme":"sepia"}')).toThrow('invalid theme')
+    expect(() => parseStoredAppSettings('{"confirmBeforeMove":"false"}'))
+      .toThrow('invalid confirmation preference')
   })
 })

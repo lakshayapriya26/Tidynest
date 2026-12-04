@@ -78,6 +78,75 @@ export function parseAppSettings(
   }
 }
 
+export function parseStoredAppSettings(
+  serialized: string | null,
+  fallback: AppSettings = DEFAULT_APP_SETTINGS,
+): AppSettings {
+  if (serialized === null) return parseAppSettings(null, fallback)
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(serialized)
+  } catch {
+    throw new Error('Saved application settings contain invalid JSON')
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Saved application settings must be an object')
+  }
+
+  const stored = parsed as Record<string, unknown>
+  if (
+    'theme' in stored &&
+    stored.theme !== 'dark' &&
+    stored.theme !== 'light' &&
+    stored.theme !== 'system'
+  ) {
+    throw new Error('Saved application settings contain an invalid theme')
+  }
+  if (
+    'defaultDestination' in stored &&
+    typeof stored.defaultDestination !== 'string'
+  ) {
+    throw new Error('Saved application settings contain an invalid destination')
+  }
+  if (
+    'categoryFolderNames' in stored &&
+    (
+      !stored.categoryFolderNames ||
+      typeof stored.categoryFolderNames !== 'object' ||
+      Array.isArray(stored.categoryFolderNames) ||
+      Object.values(stored.categoryFolderNames).some(value => typeof value !== 'string')
+    )
+  ) {
+    throw new Error('Saved application settings contain invalid category folder names')
+  }
+  if (
+    'duplicateHandling' in stored &&
+    stored.duplicateHandling !== 'rename' &&
+    stored.duplicateHandling !== 'skip'
+  ) {
+    throw new Error('Saved application settings contain an invalid duplicate handling mode')
+  }
+  if (
+    'confirmBeforeMove' in stored &&
+    typeof stored.confirmBeforeMove !== 'boolean'
+  ) {
+    throw new Error('Saved application settings contain an invalid confirmation preference')
+  }
+  if (
+    'defaultWatchedFolderId' in stored &&
+    stored.defaultWatchedFolderId !== null &&
+    (
+      typeof stored.defaultWatchedFolderId !== 'number' ||
+      !Number.isInteger(stored.defaultWatchedFolderId)
+    )
+  ) {
+    throw new Error('Saved application settings contain an invalid watched folder ID')
+  }
+
+  return parseAppSettings(JSON.stringify(stored), fallback)
+}
+
 export function loadAppSettings(): AppSettings {
   if (typeof localStorage === 'undefined') return { ...DEFAULT_APP_SETTINGS }
   return parseAppSettings(localStorage.getItem(STORAGE_KEY))
