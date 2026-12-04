@@ -783,91 +783,182 @@ export class NativeFileRepository implements FileRepository {
     const operation = (await this.getOrganizationOperations()).find(item => item.id === operationId)
     if (!operation) throw new Error('Operation not found')
     if (operation.status === 'undone') throw new Error('This operation has already been undone')
-    const eligible = operation.file_operations.filter(item => item.status === 'completed')
-    if (eligible.length === 0) throw new Error('No files remain available to undo')
-
     const storedItems = await database.select<DatabaseOperationItem[]>(
       `SELECT id, file_id, from_path, to_path, status, error
        FROM operation_items WHERE operation_id = $1 ORDER BY id`,
       [operationId],
     )
+    const completedItems = storedItems.filter(item => item.status === 'completed')
+    if (completedItems.length === 0) throw new Error('No files remain available to undo')
+    const eligible = completedItems.filter(
+      (item): item is DatabaseOperationItem & { file_id: number } =>
+        item.file_id !== null,
+    )
+    if (eligible.length !== completedItems.length) {
+      throw new Error('Undo history contains a missing file ID')
+    }
+
+    const fileIds = new Set<number>()
+    const paths = new Set<string>()
+    for (const item of eligible) {
+      if (fileIds.has(item.file_id)) {
+        throw new Error('Undo history contains a duplicate file ID')
+      }
+      fileIds.add(item.file_id)
+      const fromPath = comparablePath(item.to_path)
+      const toPath = comparablePath(item.from_path)
+      if (fromPath === toPath || paths.has(fromPath) || paths.has(toPath)) {
+        throw new Error('Undo history contains duplicate file paths')
+      }
+      paths.add(fromPath)
+      paths.add(toPath)
+    }
+
+    await this.restorePersistedFolders()
+
+    const stagedItems: DatabaseOperationItem[] = []
+    const restoreStagedItems = async (error: string) => {
+      for (const item of stagedItems) {
+        const restored = await database.execute(
+          `UPDATE operation_items SET status = $1, error = $2
+           WHERE id = $3 AND status = 'pending'`,
+          ['completed', error, item.id],
+        )
+        if (restored.rowsAffected !== 1) {
+          throw new Error(`Could not restore undo status for operation item ${item.id}`)
+        }
+      }
+      if (stagedItems.length > 0) {
+        await database.execute(
+          'UPDATE operations SET status = $1, undone_at = $2 WHERE id = $3',
+          [operation.status, null, operationId],
+        )
+      }
+    }
+
+    try {
+      for (const item of eligible) {
+        const staged = await database.execute(
+          `UPDATE operation_items SET status = $1, error = NULL
+           WHERE id = $2 AND status = 'completed'`,
+          ['pending', item.id],
+        )
+        if (staged.rowsAffected !== 1) {
+          throw new Error(`Operation item ${item.id} changed before undo could start`)
+        }
+        stagedItems.push(item)
+      }
+      await database.execute(
+        'UPDATE operations SET status = $1, undone_at = NULL WHERE id = $2',
+        ['pending', operationId],
+      )
+    } catch (error) {
+      try {
+        await restoreStagedItems(`Undo did not start: ${String(error)}`)
+      } catch (restoreError) {
+        throw new Error(`Could not stage undo: ${String(error)}; status recovery failed: ${String(restoreError)}`)
+      }
+      throw error
+    }
+
     const requests = eligible.map(item => ({
       file_id: item.file_id,
-      from_path: item.destination_path,
-      to_path: item.original_path,
+      from_path: item.to_path,
+      to_path: item.from_path,
     }))
-    await this.restorePersistedFolders()
-    for (const item of eligible) {
-      const storedItem = storedItems.find(
-        candidate => candidate.file_id === item.file_id &&
-          candidate.to_path === item.destination_path &&
-          candidate.status === 'completed',
-      )
-      if (!storedItem) continue
-      await database.execute(
-        'UPDATE operation_items SET status = $1, error = NULL WHERE id = $2',
-        ['pending', storedItem.id],
-      )
-    }
-    await database.execute(
-      'UPDATE operations SET status = $1, undone_at = NULL WHERE id = $2',
-      ['pending', operationId],
-    )
-    const { invoke } = await import('@tauri-apps/api/core')
-    let results: Array<{
+    type UndoResult = {
       file_id: number
       from_path: string
       to_path: string
       status: 'undone' | 'failed'
       error: string | null
-    }>
+    }
+    let results: UndoResult[]
     try {
+      const { invoke } = await import('@tauri-apps/api/core')
       results = await invoke<typeof results>('undo_safe_moves', { confirmed: true, moves: requests })
     } catch (error) {
-      await database.execute(
-        `UPDATE operation_items SET error = $1
-         WHERE operation_id = $2 AND status = 'pending'`,
-        [`Native undo did not return a result: ${String(error)}`, operationId],
-      )
+      try {
+        await restoreStagedItems(`Native undo did not return a result: ${String(error)}`)
+      } catch (restoreError) {
+        throw new Error(`Native undo failed: ${String(error)}; status recovery failed: ${String(restoreError)}`)
+      }
       throw new Error(`Native undo failed: ${String(error)}`)
     }
 
+    const resultsByFileId = new Map<number, UndoResult>()
+    const duplicateResultIds = new Set<number>()
     for (const result of results) {
-      const item = storedItems.find(
-        candidate => candidate.file_id === result.file_id &&
-          candidate.to_path === result.from_path &&
-          candidate.status === 'completed',
-      )
-      if (!item) continue
+      if (resultsByFileId.has(result.file_id)) {
+        duplicateResultIds.add(result.file_id)
+      } else {
+        resultsByFileId.set(result.file_id, result)
+      }
+    }
+
+    for (const item of stagedItems) {
+      const fileId = item.file_id
+      if (fileId === null) {
+        throw new Error(`Undo history lost the file ID for operation item ${item.id}`)
+      }
+      const result = resultsByFileId.get(fileId)
+      const resultMatchesItem = result &&
+        result.from_path === item.to_path &&
+        result.to_path === item.from_path
+      if (!result || duplicateResultIds.has(fileId) || !resultMatchesItem) {
+        await database.execute(
+          `UPDATE operation_items SET status = $1, error = $2
+           WHERE id = $3 AND status = 'pending'`,
+          [
+            'completed',
+            !result
+              ? 'Native undo did not return a result for this file'
+              : 'Native undo returned an ambiguous or mismatched result',
+            item.id,
+          ],
+        )
+        continue
+      }
+
       if (result.status === 'undone') {
         await database.execute(
           'UPDATE files SET path = $1, name = $2, is_missing = 0 WHERE id = $3',
-          [item.from_path, fileName(item.from_path), result.file_id],
+          [item.from_path, fileName(item.from_path), fileId],
+        )
+        await database.execute(
+          `UPDATE operation_items SET status = $1, error = NULL
+           WHERE id = $2 AND status = 'pending'`,
+          ['undone', item.id],
+        )
+      } else {
+        await database.execute(
+          `UPDATE operation_items SET status = $1, error = $2
+           WHERE id = $3 AND status = 'pending'`,
+          ['completed', result.error ?? 'Native undo failed', item.id],
         )
       }
-      await database.execute(
-        'UPDATE operation_items SET status = $1, error = $2 WHERE id = $3',
-        [result.status === 'undone' ? 'undone' : 'completed', result.error, item.id],
-      )
     }
 
-    const remaining = await database.select<Array<{ count: number }>>(
-      `SELECT COUNT(*) AS count FROM operation_items
-       WHERE operation_id = $1 AND status = 'completed'`,
+    const finalItems = await database.select<DatabaseOperationItem[]>(
+      `SELECT id, file_id, from_path, to_path, status, error
+       FROM operation_items WHERE operation_id = $1 ORDER BY id`,
       [operationId],
     )
-    const remainingCount = Number(remaining[0]?.count ?? 0)
-    const pendingItems = await database.select<Array<{ count: number }>>(
-      `SELECT COUNT(*) AS count FROM operation_items
-       WHERE operation_id = $1 AND status = 'pending'`,
-      [operationId],
-    )
-    const pendingCount = Number(pendingItems[0]?.count ?? 0)
+    const remainingCount = finalItems.filter(item => item.status === 'completed').length
+    const pendingCount = finalItems.filter(item => item.status === 'pending').length
+    const undoneCount = finalItems.filter(item => item.status === 'undone').length
     const isUndone = remainingCount === 0 && pendingCount === 0
+    const status: OrganizationOperation['status'] = pendingCount > 0
+      ? 'pending'
+      : isUndone
+        ? 'undone'
+        : undoneCount > 0
+          ? 'partially_completed'
+          : operation.status
     await database.execute(
       'UPDATE operations SET status = $1, undone_at = $2 WHERE id = $3',
       [
-        isUndone ? 'undone' : pendingCount > 0 ? 'pending' : 'partially_completed',
+        status,
         isUndone ? new Date().toISOString() : null,
         operationId,
       ],

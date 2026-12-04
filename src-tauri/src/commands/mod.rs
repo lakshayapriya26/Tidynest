@@ -1,11 +1,18 @@
-use crate::scanner::{scan_directory, ScannedFile};
-use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_dialog::DialogExt;
+use crate::scanner::{ScannedFile, scan_directory};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+
+#[cfg(windows)]
+#[link(name = "Kernel32")]
+unsafe extern "system" {
+    #[link_name = "MoveFileW"]
+    fn move_file_w(existing_file_name: *const u16, new_file_name: *const u16) -> i32;
+}
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct MoveRequest {
@@ -104,7 +111,8 @@ fn choose_and_authorize_folder(app: &AppHandle, label: &str) -> Result<PathBuf, 
 }
 
 fn contains_no_parent_traversal(path: &Path) -> bool {
-    path.components().all(|component| !matches!(component, Component::ParentDir))
+    path.components()
+        .all(|component| !matches!(component, Component::ParentDir))
 }
 
 fn is_within(path: &Path, root: &Path) -> bool {
@@ -112,8 +120,8 @@ fn is_within(path: &Path, root: &Path) -> bool {
 }
 
 fn canonical_path_within(path: &Path, root: &Path, label: &str) -> Result<PathBuf, String> {
-    let canonical = fs::canonicalize(path)
-        .map_err(|error| format!("{label} is inaccessible: {error}"))?;
+    let canonical =
+        fs::canonicalize(path).map_err(|error| format!("{label} is inaccessible: {error}"))?;
     if !is_within(&canonical, root) {
         return Err(format!("{label} is outside the selected folder"));
     }
@@ -126,8 +134,8 @@ fn canonical_path_within_either(
     second_root: &Path,
     label: &str,
 ) -> Result<PathBuf, String> {
-    let canonical = fs::canonicalize(path)
-        .map_err(|error| format!("{label} is inaccessible: {error}"))?;
+    let canonical =
+        fs::canonicalize(path).map_err(|error| format!("{label} is inaccessible: {error}"))?;
     if !is_within(&canonical, first_root) && !is_within(&canonical, second_root) {
         return Err(format!("{label} is outside the selected folders"));
     }
@@ -168,14 +176,15 @@ fn existing_ancestor_within_either(
 }
 
 fn path_key(path: &Path) -> String {
-    path.to_string_lossy()
-        .replace('\\', "/")
-        .to_lowercase()
+    path.to_string_lossy().replace('\\', "/").to_lowercase()
 }
 
 fn safe_destination(requested: &Path, reserved: &HashSet<String>) -> Option<PathBuf> {
     let parent = requested.parent().unwrap_or_else(|| Path::new("."));
-    let stem = requested.file_stem().and_then(|value| value.to_str()).unwrap_or("file");
+    let stem = requested
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("file");
     let extension = requested.extension().and_then(|value| value.to_str());
     for suffix in 2..10000 {
         let filename = match extension {
@@ -216,8 +225,8 @@ fn validate_move_paths(
     if !contains_no_parent_traversal(from) || !contains_no_parent_traversal(requested) {
         return Err("Parent-directory traversal is not allowed".to_string());
     }
-    let from_metadata = fs::symlink_metadata(from)
-        .map_err(|error| format!("Source is inaccessible: {error}"))?;
+    let from_metadata =
+        fs::symlink_metadata(from).map_err(|error| format!("Source is inaccessible: {error}"))?;
     if from_metadata.file_type().is_symlink() {
         return Err("Symbolic-link files are not supported".to_string());
     }
@@ -234,6 +243,138 @@ fn validate_move_paths(
 
 fn path_exists(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
+}
+
+fn move_without_overwrite(
+    from: &Path,
+    to: &Path,
+    conflict_message: &str,
+    operation: &str,
+) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+
+        let from_wide = from
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect::<Vec<_>>();
+        let to_wide = to
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect::<Vec<_>>();
+        let result = unsafe { move_file_w(from_wide.as_ptr(), to_wide.as_ptr()) };
+        if result == 0 {
+            let error = std::io::Error::last_os_error();
+            if error.kind() == std::io::ErrorKind::AlreadyExists
+                || matches!(error.raw_os_error(), Some(80) | Some(183))
+            {
+                return Err(conflict_message.to_string());
+            }
+            return Err(format!(
+                "{operation} failed without replacing the destination: {error}"
+            ));
+        }
+
+        return Ok(());
+    }
+
+    #[cfg(not(windows))]
+    {
+        fs::hard_link(from, to).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                conflict_message.to_string()
+            } else {
+                format!("{operation} failed without replacing the destination: {error}")
+            }
+        })?;
+
+        if let Err(error) = fs::remove_file(from) {
+            return match fs::remove_file(to) {
+                Ok(()) => Err(format!(
+                    "{operation} failed; the new link was rolled back: {error}"
+                )),
+                Err(rollback_error) => Err(format!(
+                    "{operation} failed: {error}; rollback of the destination link also failed: {rollback_error}"
+                )),
+            };
+        }
+
+        Ok(())
+    }
+}
+
+fn apply_file_move(
+    request: &MoveRequest,
+    source_root: &Path,
+    destination_root: &Path,
+) -> Result<String, String> {
+    let from = Path::new(&request.from_path);
+    let requested = Path::new(&request.to_path);
+    validate_move_paths(request, source_root, destination_root)?;
+    let parent = requested
+        .parent()
+        .ok_or_else(|| "Destination folder is missing".to_string())?;
+    fs::create_dir_all(parent)
+        .map_err(|error| format!("Cannot create destination folder: {error}"))?;
+    canonical_path_within(parent, destination_root, "Destination folder")?;
+    if path_exists(requested) {
+        return Err("Destination changed after preview; refusing to overwrite".to_string());
+    }
+    move_without_overwrite(
+        from,
+        requested,
+        "Destination changed after preview; refusing to overwrite",
+        "Move",
+    )?;
+    Ok(requested.to_string_lossy().to_string())
+}
+
+fn undo_file_move(
+    request: &MoveRequest,
+    source_root: &Path,
+    destination_root: &Path,
+) -> Result<(), String> {
+    let from = Path::new(&request.from_path);
+    let original = Path::new(&request.to_path);
+    if !contains_no_parent_traversal(original) || !contains_no_parent_traversal(from) {
+        return Err("Parent-directory traversal is not allowed".to_string());
+    }
+    if path_exists(original) {
+        return Err("Original destination conflict: refusing to overwrite".to_string());
+    }
+    let moved_metadata = fs::symlink_metadata(from)
+        .map_err(|error| format!("Moved file is inaccessible: {error}"))?;
+    if moved_metadata.file_type().is_symlink() || !moved_metadata.is_file() {
+        return Err("Moved path is not a regular file".to_string());
+    }
+    canonical_path_within(from, destination_root, "Moved file")?;
+    let parent = original
+        .parent()
+        .ok_or_else(|| "Original folder is missing".to_string())?;
+    existing_ancestor_within_either(parent, source_root, destination_root, "Original folder")?;
+    fs::create_dir_all(parent)
+        .map_err(|error| format!("Cannot create original folder: {error}"))?;
+    canonical_path_within_either(parent, source_root, destination_root, "Original folder")?;
+    move_without_overwrite(
+        from,
+        original,
+        "Original destination conflict: refusing to overwrite",
+        "Restore",
+    )
+}
+
+fn reserve_undo_paths(from: &Path, to: &Path, reserved: &mut HashSet<String>) -> bool {
+    let from_key = path_key(from);
+    let to_key = path_key(to);
+    if from_key == to_key || reserved.contains(&from_key) || reserved.contains(&to_key) {
+        return false;
+    }
+    reserved.insert(from_key);
+    reserved.insert(to_key);
+    true
 }
 
 #[tauri::command]
@@ -303,9 +444,12 @@ pub async fn scan_folder(
     }
 
     let files = tauri::async_runtime::spawn_blocking(move || {
-        scan_directory(&path, Some(&|progress| {
-            let _ = app.emit("scan-progress", progress);
-        }))
+        scan_directory(
+            &path,
+            Some(&|progress| {
+                let _ = app.emit("scan-progress", progress);
+            }),
+        )
     })
     .await
     .map_err(|error| format!("Scanner task failed: {error}"))??;
@@ -374,35 +518,23 @@ pub async fn apply_safe_moves(
     let (source_root, destination_root) = selected_folders.roots()?;
     let mut results = Vec::with_capacity(moves.len());
     for request in moves {
-        let result = (|| -> Result<String, String> {
-            let from = Path::new(&request.from_path);
-            let requested = Path::new(&request.to_path);
-            validate_move_paths(&request, &source_root, &destination_root)?;
-            let parent = requested.parent().ok_or_else(|| "Destination folder is missing".to_string())?;
-            fs::create_dir_all(parent).map_err(|error| format!("Cannot create destination folder: {error}"))?;
-            canonical_path_within(parent, &destination_root, "Destination folder")?;
-            if path_exists(requested) {
-                return Err("Destination changed after preview; refusing to overwrite".to_string());
-            }
-            fs::rename(from, requested).map_err(|error| format!("Move failed: {error}"))?;
-            Ok(requested.to_string_lossy().to_string())
-        })();
+        let result = apply_file_move(&request, &source_root, &destination_root);
 
         match result {
-        Ok(destination) => results.push(MoveResult {
-            file_id: request.file_id,
-            from_path: request.from_path,
-            to_path: destination,
-            status: "completed".to_string(),
-            error: None,
-        }),
-        Err(error) => results.push(MoveResult {
-            file_id: request.file_id,
-            from_path: request.from_path,
-            to_path: request.to_path,
-            status: "failed".to_string(),
-            error: Some(error),
-        }),
+            Ok(destination) => results.push(MoveResult {
+                file_id: request.file_id,
+                from_path: request.from_path,
+                to_path: destination,
+                status: "completed".to_string(),
+                error: None,
+            }),
+            Err(error) => results.push(MoveResult {
+                file_id: request.file_id,
+                from_path: request.from_path,
+                to_path: request.to_path,
+                status: "failed".to_string(),
+                error: Some(error),
+            }),
         }
     }
     Ok(results)
@@ -423,56 +555,30 @@ pub async fn undo_safe_moves(
 
     let (source_root, destination_root) = selected_folders.roots()?;
     let mut results = Vec::with_capacity(moves.len());
+    let mut reserved_paths = HashSet::new();
     for request in moves {
-        let result = (|| -> Result<(), String> {
-            let from = Path::new(&request.from_path);
-            let original = Path::new(&request.to_path);
-            if !contains_no_parent_traversal(original) || !contains_no_parent_traversal(from) {
-                return Err("Parent-directory traversal is not allowed".to_string());
-            }
-            if path_exists(original) {
-                return Err("Original destination conflict: refusing to overwrite".to_string());
-            }
-            let moved_metadata = fs::symlink_metadata(from)
-                .map_err(|error| format!("Moved file is inaccessible: {error}"))?;
-            if moved_metadata.file_type().is_symlink() || !moved_metadata.is_file() {
-                return Err("Moved path is not a regular file".to_string());
-            }
-            canonical_path_within(from, &destination_root, "Moved file")?;
-            let parent = original
-                .parent()
-                .ok_or_else(|| "Original folder is missing".to_string())?;
-            existing_ancestor_within_either(
-                parent,
-                &source_root,
-                &destination_root,
-                "Original folder",
-            )?;
-            fs::create_dir_all(parent)
-                .map_err(|error| format!("Cannot create original folder: {error}"))?;
-            canonical_path_within_either(
-                parent,
-                &source_root,
-                &destination_root,
-                "Original folder",
-            )?;
-            fs::rename(from, original).map_err(|error| format!("Restore failed: {error}"))
-        })();
+        let from = Path::new(&request.from_path);
+        let to = Path::new(&request.to_path);
+        let result = if reserve_undo_paths(from, to, &mut reserved_paths) {
+            undo_file_move(&request, &source_root, &destination_root)
+        } else {
+            Err("Duplicate undo path; refusing to move a file more than once".to_string())
+        };
         match result {
-        Ok(()) => results.push(MoveResult {
-            file_id: request.file_id,
-            from_path: request.from_path,
-            to_path: request.to_path,
-            status: "undone".to_string(),
-            error: None,
-        }),
-        Err(error) => results.push(MoveResult {
-            file_id: request.file_id,
-            from_path: request.from_path,
-            to_path: request.to_path,
-            status: "failed".to_string(),
-            error: Some(error),
-        }),
+            Ok(()) => results.push(MoveResult {
+                file_id: request.file_id,
+                from_path: request.from_path,
+                to_path: request.to_path,
+                status: "undone".to_string(),
+                error: None,
+            }),
+            Err(error) => results.push(MoveResult {
+                file_id: request.file_id,
+                from_path: request.from_path,
+                to_path: request.to_path,
+                status: "failed".to_string(),
+                error: Some(error),
+            }),
         }
     }
     Ok(results)
@@ -487,7 +593,9 @@ mod tests {
     #[test]
     fn rejects_parent_traversal() {
         assert!(!contains_no_parent_traversal(Path::new("../secret.txt")));
-        assert!(contains_no_parent_traversal(Path::new("Downloads/file.txt")));
+        assert!(contains_no_parent_traversal(Path::new(
+            "Downloads/file.txt"
+        )));
     }
 
     #[test]
@@ -537,8 +645,14 @@ mod tests {
     #[test]
     fn root_scope_check_is_strict() {
         let root = Path::new("C:\\Users\\test\\Downloads");
-        assert!(is_within(Path::new("C:\\Users\\test\\Downloads\\photo.jpg"), root));
-        assert!(!is_within(Path::new("C:\\Users\\test\\Documents\\photo.jpg"), root));
+        assert!(is_within(
+            Path::new("C:\\Users\\test\\Downloads\\photo.jpg"),
+            root
+        ));
+        assert!(!is_within(
+            Path::new("C:\\Users\\test\\Documents\\photo.jpg"),
+            root
+        ));
     }
 
     #[test]
@@ -554,20 +668,24 @@ mod tests {
         let source_root = fs::canonicalize(source_root).unwrap();
         let destination_root = fs::canonicalize(destination_root).unwrap();
 
-        assert!(canonical_path_within_either(
-            &destination_file,
-            &source_root,
-            &destination_root,
-            "Source file"
-        )
-        .is_ok());
-        assert!(existing_ancestor_within_either(
-            destination_file.parent().unwrap(),
-            &source_root,
-            &destination_root,
-            "Original folder"
-        )
-        .is_ok());
+        assert!(
+            canonical_path_within_either(
+                &destination_file,
+                &source_root,
+                &destination_root,
+                "Source file"
+            )
+            .is_ok()
+        );
+        assert!(
+            existing_ancestor_within_either(
+                destination_file.parent().unwrap(),
+                &source_root,
+                &destination_root,
+                "Original folder"
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -581,18 +699,119 @@ mod tests {
         let inside_path = destination_root.join("Images").join("photo.jpg");
         let outside_path = outside_root.join("Images").join("photo.jpg");
 
-        assert!(existing_ancestor_within(
-            &inside_path,
-            &canonical_destination,
-            "Destination folder"
-        )
-        .is_ok());
-        assert!(existing_ancestor_within(
-            &outside_path,
-            &canonical_destination,
-            "Destination folder"
-        )
-        .is_err());
+        assert!(
+            existing_ancestor_within(&inside_path, &canonical_destination, "Destination folder")
+                .is_ok()
+        );
+        assert!(
+            existing_ancestor_within(&outside_path, &canonical_destination, "Destination folder")
+                .is_err()
+        );
         assert!(!destination_root.join("Images").exists());
+    }
+
+    #[test]
+    fn file_move_and_undo_round_trip_preserves_contents() {
+        let temp = TempDir::new().unwrap();
+        let source_root = temp.path().join("source");
+        let destination_root = temp.path().join("organized");
+        fs::create_dir_all(&source_root).unwrap();
+        fs::create_dir_all(&destination_root).unwrap();
+        let original = source_root.join("report.txt");
+        let destination = destination_root.join("Documents").join("report.txt");
+        fs::write(&original, b"sample contents").unwrap();
+        let source_root = fs::canonicalize(source_root).unwrap();
+        let destination_root = fs::canonicalize(destination_root).unwrap();
+
+        let move_request = MoveRequest {
+            file_id: 1,
+            from_path: original.to_string_lossy().to_string(),
+            to_path: destination.to_string_lossy().to_string(),
+            conflict_resolution: None,
+        };
+        apply_file_move(&move_request, &source_root, &destination_root).unwrap();
+        assert!(!original.exists());
+        assert_eq!(fs::read(&destination).unwrap(), b"sample contents");
+
+        let undo_request = MoveRequest {
+            file_id: 1,
+            from_path: destination.to_string_lossy().to_string(),
+            to_path: original.to_string_lossy().to_string(),
+            conflict_resolution: None,
+        };
+        undo_file_move(&undo_request, &source_root, &destination_root).unwrap();
+        assert!(!destination.exists());
+        assert_eq!(fs::read(&original).unwrap(), b"sample contents");
+    }
+
+    #[test]
+    fn file_move_and_undo_refuse_to_overwrite_existing_files() {
+        let temp = TempDir::new().unwrap();
+        let source_root = temp.path().join("source");
+        let destination_root = temp.path().join("organized");
+        fs::create_dir_all(&source_root).unwrap();
+        fs::create_dir_all(&destination_root).unwrap();
+        let source = source_root.join("source.txt");
+        let existing_destination = destination_root.join("existing.txt");
+        fs::write(&source, b"source contents").unwrap();
+        fs::write(&existing_destination, b"keep destination").unwrap();
+        let source_root = fs::canonicalize(source_root).unwrap();
+        let destination_root = fs::canonicalize(destination_root).unwrap();
+
+        let move_request = MoveRequest {
+            file_id: 1,
+            from_path: source.to_string_lossy().to_string(),
+            to_path: existing_destination.to_string_lossy().to_string(),
+            conflict_resolution: None,
+        };
+        assert!(apply_file_move(&move_request, &source_root, &destination_root).is_err());
+        assert_eq!(fs::read(&source).unwrap(), b"source contents");
+        assert_eq!(
+            fs::read(&existing_destination).unwrap(),
+            b"keep destination"
+        );
+        assert!(
+            move_without_overwrite(
+                &source,
+                &existing_destination,
+                "Destination conflict",
+                "Move"
+            )
+            .is_err()
+        );
+        assert_eq!(fs::read(&source).unwrap(), b"source contents");
+        assert_eq!(
+            fs::read(&existing_destination).unwrap(),
+            b"keep destination"
+        );
+
+        let moved = destination_root.join("moved.txt");
+        let original = source_root.join("original.txt");
+        fs::write(&moved, b"moved contents").unwrap();
+        fs::write(&original, b"keep original").unwrap();
+        let undo_request = MoveRequest {
+            file_id: 2,
+            from_path: moved.to_string_lossy().to_string(),
+            to_path: original.to_string_lossy().to_string(),
+            conflict_resolution: None,
+        };
+        assert!(undo_file_move(&undo_request, &source_root, &destination_root).is_err());
+        assert_eq!(fs::read(&moved).unwrap(), b"moved contents");
+        assert_eq!(fs::read(&original).unwrap(), b"keep original");
+    }
+
+    #[test]
+    fn duplicate_undo_paths_are_rejected_before_a_second_move() {
+        let mut reserved = HashSet::new();
+        let moved = Path::new("C:\\organized\\photo.jpg");
+        let original = Path::new("C:\\source\\photo.jpg");
+
+        assert!(reserve_undo_paths(moved, original, &mut reserved));
+        assert!(!reserve_undo_paths(moved, original, &mut reserved));
+        assert!(!reserve_undo_paths(
+            Path::new("c:\\ORGANIZED\\PHOTO.JPG"),
+            Path::new("c:\\source\\other.jpg"),
+            &mut reserved,
+        ));
     }
 }
