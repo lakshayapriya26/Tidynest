@@ -95,9 +95,7 @@ fn choose_and_authorize_folder(app: &AppHandle, label: &str) -> Result<PathBuf, 
     let selected = app
         .dialog()
         .file()
-        .block()
-        .pick_folder()
-        .map_err(|error| format!("Failed to open folder dialog: {error}"))?
+        .blocking_pick_folder()
         .ok_or_else(|| "No folder selected".to_string())?;
     let path = PathBuf::from(selected.to_string_lossy().into_owned());
     authorize_folder(app, &path, label)
