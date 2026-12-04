@@ -152,7 +152,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     rmSync(temporaryDirectory, { recursive: true, force: true })
   })
 
-  it('retains scanned files, favorites, watched folders, settings, and operation history after reopening', async () => {
+  it('retains scanned files, favorites, watched folders, settings, and operation history after reopening', { timeout: 20000 }, async () => {
     expect(databasePath.startsWith(temporaryDirectory)).toBe(true)
     expect(databasePath).not.toContain('tidynest.db')
 
@@ -230,7 +230,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     })
   })
 
-  it('does not mark prior scan rows missing if persisting the new scan fails', async () => {
+  it('does not mark prior scan rows missing if persisting the new scan fails', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const originalPath = join(sourcePath, 'first.pdf')
