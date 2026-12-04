@@ -218,7 +218,7 @@ mod tests {
             ("xyz", "Other"),
         ];
         
-        for &(ext, expected_category) in &extensions {
+        for &(ext, _) in &extensions {
             let file = dir.join(format!("test.{}", ext));
             let mut f = File::create(&file).unwrap();
             f.write_all(b"test").unwrap();
