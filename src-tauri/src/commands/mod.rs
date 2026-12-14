@@ -584,6 +584,22 @@ pub async fn undo_safe_moves(
     Ok(results)
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PathCheckResult {
+    pub path: String,
+    pub exists: bool,
+}
+
+#[tauri::command]
+pub fn check_path_exists(path: String) -> Result<PathCheckResult, String> {
+    let path_obj = Path::new(&path);
+    if !contains_no_parent_traversal(path_obj) {
+        return Err("Parent-directory traversal is not allowed".to_string());
+    }
+    let exists = path_obj.exists();
+    Ok(PathCheckResult { path, exists })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

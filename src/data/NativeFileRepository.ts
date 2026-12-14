@@ -61,6 +61,7 @@ interface DatabaseOperation {
   created_at: string
   status: OrganizationOperation['status']
   undone_at: string | null
+  operation_type: 'apply' | 'undo' | null
 }
 
 interface DatabaseOperationItem {
@@ -152,10 +153,215 @@ export class NativeFileRepository implements FileRepository {
         }
       }
 
+      await this.recoverPendingOperations(database)
+
       return database
     } catch (error) {
       throw new Error(`Failed to open database at ${DATABASE_PATH}: ${String(error)}`)
     }
+  }
+
+  private async recoverPendingOperations(database: Database): Promise<void> {
+    const pendingOperations = await database.select<Array<{
+      id: number
+      operation_type: 'apply' | 'undo' | null
+    }>>(
+      "SELECT id, operation_type FROM operations WHERE status IN ('pending', 'in_progress')",
+    )
+
+    if (pendingOperations.length === 0) return
+
+    for (const operation of pendingOperations) {
+      try {
+        await this.recoverOperation(database, operation.id, operation.operation_type ?? null)
+      } catch (error) {
+        // A failed recovery leaves the operation pending so it is retried on
+        // the next launch instead of being silently discarded.
+        console.error(`Crash recovery failed for operation ${operation.id}:`, error)
+      }
+    }
+  }
+
+  private async recoverOperation(
+    database: Database,
+    operationId: number,
+    operationType: 'apply' | 'undo' | null,
+  ): Promise<void> {
+    if (operationType === null) {
+      // Legacy operations predate direction tracking. Never guess whether an
+      // interrupted move was an apply or an undo: fail unresolved items so
+      // they require manual review instead of being restored incorrectly.
+      await database.execute(
+        `UPDATE operation_items SET status = 'failed',
+           error = 'Legacy operation without recorded direction; manual review required'
+         WHERE operation_id = $1 AND status = 'pending'`,
+        [operationId],
+      )
+    } else {
+      const items = await database.select<DatabaseOperationItem[]>(
+        `SELECT id, file_id, from_path, to_path, status, error
+         FROM operation_items WHERE operation_id = $1 AND status = 'pending'`,
+        [operationId],
+      )
+      const { invoke } = await import('@tauri-apps/api/core')
+      for (const item of items) {
+        await this.recoverOperationItem(database, invoke, operationType, item)
+      }
+    }
+
+    await this.finalizeRecoveredOperation(database, operationId, operationType)
+  }
+
+  private async recoverOperationItem(
+    database: Database,
+    invoke: typeof import('@tauri-apps/api/core').invoke,
+    operationType: 'apply' | 'undo',
+    item: DatabaseOperationItem,
+  ): Promise<void> {
+    if (item.file_id === null) {
+      await database.execute(
+        `UPDATE operation_items SET status = 'failed', error = 'Operation item has no file record'
+         WHERE id = $1`,
+        [item.id],
+      )
+      return
+    }
+    const fileId = item.file_id
+
+    const fromCheck = await invoke<{ path: string; exists: boolean }>(
+      'check_path_exists',
+      { path: item.from_path },
+    )
+    const toCheck = await invoke<{ path: string; exists: boolean }>(
+      'check_path_exists',
+      { path: item.to_path },
+    )
+    const fromExists = fromCheck.exists
+    const toExists = toCheck.exists
+    const fileExists = fromExists || toExists
+
+    // Filesystem reconciliation never moves files; it only aligns the database
+    // with the state the interrupted operation actually produced. Item paths
+    // always keep the original apply direction, so a completed undo leaves the
+    // file at from_path.
+    //
+    // Ordering invariant: the files row is always updated BEFORE the item
+    // status. If the app crashes between the two writes the item stays
+    // 'pending' and the next recovery re-derives the same outcome, so the pair
+    // always converges.
+    if (operationType === 'apply' && !fromExists && toExists) {
+      await database.execute(
+        'UPDATE files SET path = $1, name = $2, is_missing = 0 WHERE id = $3',
+        [item.to_path, fileName(item.to_path), fileId],
+      )
+    } else if (operationType === 'undo' && fromExists && !toExists) {
+      await database.execute(
+        'UPDATE files SET path = $1, name = $2, is_missing = 0 WHERE id = $3',
+        [item.from_path, fileName(item.from_path), fileId],
+      )
+    } else if (!fileExists) {
+      await database.execute(
+        'UPDATE files SET is_missing = 1 WHERE id = $1',
+        [fileId],
+      )
+    } else {
+      // The file observably exists at one of the recorded locations (for
+      // example it reappeared at the original path), so it is not missing.
+      await database.execute(
+        'UPDATE files SET is_missing = 0 WHERE id = $1',
+        [fileId],
+      )
+    }
+
+    let status: DatabaseOperationItem['status']
+    let error: string | null = null
+    if (operationType === 'apply') {
+      if (fromExists && !toExists) {
+        status = 'failed'
+        error = 'File move did not complete before application closed'
+      } else if (!fromExists && toExists) {
+        status = 'completed'
+      } else if (!fromExists && !toExists) {
+        status = 'failed'
+        error = 'File is missing from both original and destination locations'
+      } else {
+        status = 'failed'
+        error = 'File exists at both original and destination locations; manual review required'
+      }
+    } else {
+      if (fromExists && !toExists) {
+        status = 'undone'
+      } else if (!fromExists && toExists) {
+        status = 'completed'
+        error = 'Undo did not complete before application closed'
+      } else if (!fromExists && !toExists) {
+        status = 'failed'
+        error = 'File is missing from both original and destination locations'
+      } else {
+        status = 'failed'
+        error = 'File exists at both original and destination locations; manual review required'
+      }
+    }
+
+    await database.execute(
+      'UPDATE operation_items SET status = $1, error = $2 WHERE id = $3',
+      [status, error, item.id],
+    )
+  }
+
+  private async finalizeRecoveredOperation(
+    database: Database,
+    operationId: number,
+    operationType: 'apply' | 'undo' | null,
+  ): Promise<void> {
+    // Finalize from every item, including ones resolved before the crash, so
+    // partially completed operations stay accurate. This runs even when no
+    // items were pending so an operation interrupted after its last item write
+    // is still closed out instead of staying pending forever.
+    const items = await database.select<Array<{ status: DatabaseOperationItem['status'] }>>(
+      'SELECT status FROM operation_items WHERE operation_id = $1',
+      [operationId],
+    )
+    let completed = 0
+    let undone = 0
+    let failed = 0
+    let pending = 0
+    for (const item of items) {
+      if (item.status === 'completed') completed += 1
+      else if (item.status === 'undone') undone += 1
+      else if (item.status === 'failed') failed += 1
+      else pending += 1
+    }
+
+    const isUndoOperation = operationType === 'undo'
+    let status: OrganizationOperation['status']
+    let undoneAt: string | null = null
+    if (pending > 0) {
+      status = 'pending'
+    } else if (isUndoOperation && undone > 0) {
+      if (completed === 0 && failed === 0) {
+        status = 'undone'
+        undoneAt = new Date().toISOString()
+      } else {
+        status = 'partially_completed'
+      }
+    } else if (failed === 0) {
+      status = 'completed'
+    } else if (completed + undone === 0) {
+      status = 'failed'
+    } else {
+      status = 'partially_completed'
+    }
+
+    // status, undone_at, and operation_type are written together so history
+    // never observes an undone operation without its timestamp. An undo that
+    // resolved with nothing undone reverts to 'apply' (matching the live undo
+    // failure path); legacy NULL direction is preserved.
+    const recoveredType = operationType === null ? null : undone > 0 ? 'undo' : 'apply'
+    await database.execute(
+      'UPDATE operations SET status = $1, undone_at = $2, operation_type = $3 WHERE id = $4',
+      [status, undoneAt, recoveredType, operationId],
+    )
   }
 
   private async selectFiles(query: string, values: unknown[] = []): Promise<FileRecord[]> {
@@ -642,7 +848,7 @@ export class NativeFileRepository implements FileRepository {
   async getOrganizationOperations(): Promise<OrganizationOperation[]> {
     const database = await this.database()
     const operations = await database.select<DatabaseOperation[]>(
-      'SELECT id, created_at, status, undone_at FROM operations ORDER BY id DESC',
+      'SELECT id, created_at, status, undone_at, operation_type FROM operations ORDER BY id DESC',
     )
     const results: OrganizationOperation[] = []
     for (const operation of operations) {
@@ -655,7 +861,9 @@ export class NativeFileRepository implements FileRepository {
       const failed = items.filter(item => item.status === 'failed').length
       results.push({
         id: operation.id,
-        operation_type: operation.undone_at ? 'undo' : 'organize',
+        operation_type: operation.operation_type === 'undo' || operation.undone_at
+          ? 'undo'
+          : 'organize',
         status: operation.status,
         created_at: operation.created_at,
         file_operations: items.map(item => ({
@@ -682,8 +890,8 @@ export class NativeFileRepository implements FileRepository {
     })))
     const createdAt = new Date().toISOString()
     const insertedOperation = await database.execute(
-      'INSERT INTO operations (created_at, status) VALUES ($1, $2)',
-      [createdAt, 'pending'],
+      'INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)',
+      [createdAt, 'pending', 'apply'],
     )
     if (insertedOperation.lastInsertId === undefined) {
       throw new Error('Could not create an organization history record')
@@ -826,7 +1034,13 @@ export class NativeFileRepository implements FileRepository {
 
     await this.restorePersistedFolders()
 
+    const directionRows = await database.select<Array<{
+      operation_type: 'apply' | 'undo' | null
+    }>>('SELECT operation_type FROM operations WHERE id = $1', [operationId])
+    const originalOperationType = directionRows[0]?.operation_type ?? null
+
     const stagedItems: DatabaseOperationItem[] = []
+    let operationMarkedPending = false
     const restoreStagedItems = async (error: string) => {
       for (const item of stagedItems) {
         const restored = await database.execute(
@@ -838,15 +1052,22 @@ export class NativeFileRepository implements FileRepository {
           throw new Error(`Could not restore undo status for operation item ${item.id}`)
         }
       }
-      if (stagedItems.length > 0) {
+      if (operationMarkedPending) {
         await database.execute(
-          'UPDATE operations SET status = $1, undone_at = $2 WHERE id = $3',
-          [operation.status, null, operationId],
+          'UPDATE operations SET status = $1, undone_at = $2, operation_type = $3 WHERE id = $4',
+          [operation.status, null, originalOperationType, operationId],
         )
       }
     }
 
     try {
+      // Mark the operation as an in-progress undo before staging items so a
+      // crash at any point is still detected as an interrupted undo.
+      await database.execute(
+        'UPDATE operations SET status = $1, undone_at = NULL, operation_type = $2 WHERE id = $3',
+        ['pending', 'undo', operationId],
+      )
+      operationMarkedPending = true
       for (const item of eligible) {
         const staged = await database.execute(
           `UPDATE operation_items SET status = $1, error = NULL
@@ -858,10 +1079,6 @@ export class NativeFileRepository implements FileRepository {
         }
         stagedItems.push(item)
       }
-      await database.execute(
-        'UPDATE operations SET status = $1, undone_at = NULL WHERE id = $2',
-        ['pending', operationId],
-      )
     } catch (error) {
       try {
         await restoreStagedItems(`Undo did not start: ${String(error)}`)
@@ -965,11 +1182,16 @@ export class NativeFileRepository implements FileRepository {
         : undoneCount > 0
           ? 'partially_completed'
           : operation.status
+    // An undo that moved nothing restores the operation's original direction
+    // so history keeps showing the organize result; partial and full undos
+    // remain 'undo'.
+    const restoredDirection = undoneCount === 0 && pendingCount === 0
     await database.execute(
-      'UPDATE operations SET status = $1, undone_at = $2 WHERE id = $3',
+      'UPDATE operations SET status = $1, undone_at = $2, operation_type = $3 WHERE id = $4',
       [
         status,
         isUndone ? new Date().toISOString() : null,
+        restoredDirection ? originalOperationType : 'undo',
         operationId,
       ],
     )

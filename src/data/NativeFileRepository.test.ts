@@ -72,9 +72,13 @@ class MemorySqlDatabase {
         value: JSON.stringify({ defaultWatchedFolderId: null, defaultDestination: '' }),
       }] as T
     }
-    if (query.includes('FROM operations')) return [{ ...this.operation }] as T
+    if (query.includes('FROM operations')) {
+      if (query.includes("status IN ('pending', 'in_progress')")) return [] as T
+      return [{ ...this.operation }] as T
+    }
     if (query.includes('FROM operation_items')) {
       const operationId = Number(values[0])
+      if (query.includes("status = 'pending'")) return [] as T
       return this.operation.id === operationId
         ? this.items.map(item => ({ ...item })) as T
         : [] as T

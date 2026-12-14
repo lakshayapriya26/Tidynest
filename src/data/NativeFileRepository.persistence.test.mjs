@@ -16,7 +16,12 @@ const mocks = vi.hoisted(() => ({
   loadDatabase: vi.fn(),
   invoke: vi.fn(),
   listen: vi.fn(),
+  pathExistsMap: new Map(),
 }))
+
+// When set, TemporarySqliteDatabase.execute throws on the first matching
+// statement, simulating a crash between individual SQL writes.
+let crashOnExecute = null
 
 vi.mock('@tauri-apps/plugin-sql', () => ({
   default: {
@@ -40,6 +45,10 @@ const migrations = [
   {
     version: 2,
     path: new URL('../../migrations/002_watched_folder_status.sql', import.meta.url),
+  },
+  {
+    version: 3,
+    path: new URL('../../migrations/003_operation_type.sql', import.meta.url),
   },
 ]
 
@@ -74,6 +83,10 @@ class TemporarySqliteDatabase {
   }
 
   async execute(query, values = []) {
+    if (crashOnExecute?.(query, values)) {
+      crashOnExecute = null
+      throw new Error('Simulated crash during database write')
+    }
     const result = this.connection
       .prepare(query.replace(/\$\d+/g, '?'))
       .run(...values.map(toSqlValue))
@@ -118,6 +131,8 @@ describe('NativeFileRepository SQLite persistence', () => {
     vi.clearAllMocks()
     connections = []
     scanResults = []
+    mocks.pathExistsMap.clear()
+    crashOnExecute = null
     temporaryDirectory = mkdtempSync(join(tmpdir(), 'tidynest-sqlite-test-'))
     databasePath = join(temporaryDirectory, 'isolated-test.sqlite')
     mocks.loadDatabase.mockImplementation(async databaseName => {
@@ -142,6 +157,10 @@ describe('NativeFileRepository SQLite persistence', () => {
           status: 'undone',
           error: null,
         }))
+      }
+      if (command === 'check_path_exists') {
+        const exists = mocks.pathExistsMap.get(payload.path) ?? false
+        return { path: payload.path, exists }
       }
       return undefined
     })
@@ -317,5 +336,1342 @@ describe('NativeFileRepository SQLite persistence', () => {
     shouldFail = false
     const files = await repository.getFiles()
     expect(files).toEqual([])
+  })
+
+  it('recovers operation when file move completed but database update failed', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'apply'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, join(destinationPath, 'Documents', file.name), 'pending', null],
+    )
+
+    mocks.pathExistsMap.set(file.path, false)
+    mocks.pathExistsMap.set(join(destinationPath, 'Documents', file.name), true)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const recoveredFile = await reopened.getFileById(file.id)
+    expect(recoveredFile.path).toBe(join(destinationPath, 'Documents', file.name))
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === operationId)
+    expect(operation?.status).toBe('completed')
+  })
+
+  it('recovers operation when file move did not complete', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'apply'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, join(destinationPath, 'Documents', file.name), 'pending', null],
+    )
+
+    mocks.pathExistsMap.set(file.path, true)
+    mocks.pathExistsMap.set(join(destinationPath, 'Documents', file.name), false)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const recoveredFile = await reopened.getFileById(file.id)
+    expect(recoveredFile.path).toBe(file.path)
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === operationId)
+    expect(operation?.status).toBe('failed')
+    expect(operation?.file_operations[0].status).toBe('failed')
+    expect(operation?.file_operations[0].error).toContain('File move did not complete')
+  })
+
+  it('recovers operation when file is missing from both locations', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'apply'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, join(destinationPath, 'Documents', file.name), 'pending', null],
+    )
+
+    mocks.pathExistsMap.set(file.path, false)
+    mocks.pathExistsMap.set(join(destinationPath, 'Documents', file.name), false)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const recoveredFile = await reopened.getFileById(file.id)
+    expect(recoveredFile.is_missing).toBe(true)
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === operationId)
+    expect(operation?.status).toBe('failed')
+    expect(operation?.file_operations[0].error).toContain('File is missing')
+  })
+
+  it('recovers operation when file exists at both locations (conflict)', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'apply'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, join(destinationPath, 'Documents', file.name), 'pending', null],
+    )
+
+    mocks.pathExistsMap.set(file.path, true)
+    mocks.pathExistsMap.set(join(destinationPath, 'Documents', file.name), true)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const recoveredFile = await reopened.getFileById(file.id)
+    expect(recoveredFile.path).toBe(file.path)
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === operationId)
+    expect(operation?.status).toBe('failed')
+    expect(operation?.file_operations[0].error).toContain('manual review required')
+  })
+
+  it('recovers partially completed operation with multiple files', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    scanResults = [
+      {
+        path: join(sourcePath, 'file1.pdf'),
+        name: 'file1.pdf',
+        extension: 'pdf',
+        size_bytes: 100,
+        created_at: null,
+        modified_at: null,
+        category: 'Documents',
+      },
+      {
+        path: join(sourcePath, 'file2.jpg'),
+        name: 'file2.jpg',
+        extension: 'jpg',
+        size_bytes: 200,
+        created_at: null,
+        modified_at: null,
+        category: 'Images',
+      },
+    ]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file1 = scanned[0]
+    const file2 = scanned[1]
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'apply'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file1.id, file1.path, join(destinationPath, 'Documents', file1.name), 'pending', null],
+    )
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file2.id, file2.path, join(destinationPath, 'Images', file2.name), 'pending', null],
+    )
+
+    mocks.pathExistsMap.set(file1.path, false)
+    mocks.pathExistsMap.set(join(destinationPath, 'Documents', file1.name), true)
+    mocks.pathExistsMap.set(file2.path, true)
+    mocks.pathExistsMap.set(join(destinationPath, 'Images', file2.name), false)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const recoveredFile1 = await reopened.getFileById(file1.id)
+    expect(recoveredFile1.path).toBe(join(destinationPath, 'Documents', file1.name))
+
+    const recoveredFile2 = await reopened.getFileById(file2.id)
+    expect(recoveredFile2.path).toBe(file2.path)
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === operationId)
+    expect(operation?.status).toBe('partially_completed')
+    expect(operation?.successful_files).toBe(1)
+  })
+
+  it('recovers interrupted undo operation', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'undo'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, join(destinationPath, 'Documents', file.name), 'pending', null],
+    )
+
+    mocks.pathExistsMap.set(file.path, true)
+    mocks.pathExistsMap.set(join(destinationPath, 'Documents', file.name), false)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const recoveredFile = await reopened.getFileById(file.id)
+    expect(recoveredFile.path).toBe(file.path)
+    expect(recoveredFile.is_missing).toBe(false)
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === operationId)
+    expect(operation?.status).toBe('undone')
+    expect(operation?.operation_type).toBe('undo')
+    expect(operation?.file_operations[0].status).toBe('undone')
+    expect(operation?.file_operations[0].error).toBeUndefined()
+  })
+
+  it('recovers an interrupted undo that had not moved the file back', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const movedPath = join(destinationPath, 'Documents', 'test.pdf')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      'UPDATE files SET path = $1, name = $2 WHERE id = $3',
+      [movedPath, 'test.pdf', file.id],
+    )
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'undo'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, movedPath, 'pending', null],
+    )
+
+    // The undo never ran: the file is still at the organized destination.
+    mocks.pathExistsMap.set(file.path, false)
+    mocks.pathExistsMap.set(movedPath, true)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const recoveredFile = await reopened.getFileById(file.id)
+    expect(recoveredFile.path).toBe(movedPath)
+    expect(recoveredFile.is_missing).toBe(false)
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === operationId)
+    // The apply result still stands; the aborted undo must not be recorded as undone.
+    expect(operation?.status).toBe('completed')
+    expect(operation?.file_operations[0].status).toBe('completed')
+    expect(operation?.file_operations[0].error).toContain('Undo did not complete')
+  })
+
+  it('recovers a partially completed undo without duplicating file records', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    scanResults = [
+      {
+        path: join(sourcePath, 'file1.pdf'),
+        name: 'file1.pdf',
+        extension: 'pdf',
+        size_bytes: 100,
+        created_at: null,
+        modified_at: null,
+        category: 'Documents',
+      },
+      {
+        path: join(sourcePath, 'file2.pdf'),
+        name: 'file2.pdf',
+        extension: 'pdf',
+        size_bytes: 100,
+        created_at: null,
+        modified_at: null,
+        category: 'Documents',
+      },
+    ]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file1 = scanned[0]
+    const file2 = scanned[1]
+    const moved1 = join(destinationPath, 'Documents', 'file1.pdf')
+    const moved2 = join(destinationPath, 'Documents', 'file2.pdf')
+
+    const database = connections[0]
+    // file1 was fully undone before the crash, so its record already points at
+    // the original path; file2 is still recorded at the organized path.
+    await database.execute(
+      'UPDATE files SET path = $1 WHERE id = $2',
+      [moved2, file2.id],
+    )
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'undo'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    // file1 was already restored before the crash; file2 was still staged.
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file1.id, file1.path, moved1, 'undone', null],
+    )
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file2.id, file2.path, moved2, 'pending', null],
+    )
+
+    mocks.pathExistsMap.set(file1.path, true)
+    mocks.pathExistsMap.set(moved1, false)
+    mocks.pathExistsMap.set(file2.path, false)
+    mocks.pathExistsMap.set(moved2, true)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    expect((await reopened.getFileById(file1.id)).path).toBe(file1.path)
+    expect((await reopened.getFileById(file2.id)).path).toBe(moved2)
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === operationId)
+    expect(operation?.status).toBe('partially_completed')
+    expect(operation?.file_operations.map(item => item.status)).toEqual(['undone', 'completed'])
+  })
+
+  it('recovers an interrupted undo when the file is missing everywhere', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const movedPath = join(destinationPath, 'Documents', 'test.pdf')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      'UPDATE files SET path = $1 WHERE id = $2',
+      [movedPath, file.id],
+    )
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'undo'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, movedPath, 'pending', null],
+    )
+
+    mocks.pathExistsMap.set(file.path, false)
+    mocks.pathExistsMap.set(movedPath, false)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const recoveredFile = await reopened.getFileById(file.id)
+    expect(recoveredFile.is_missing).toBe(true)
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === operationId)
+    expect(operation?.status).toBe('failed')
+    expect(operation?.file_operations[0].error).toContain('File is missing')
+  })
+
+  it('recovers an interrupted undo when both paths exist', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const movedPath = join(destinationPath, 'Documents', 'test.pdf')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      'UPDATE files SET path = $1 WHERE id = $2',
+      [movedPath, file.id],
+    )
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'undo'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, movedPath, 'pending', null],
+    )
+
+    mocks.pathExistsMap.set(file.path, true)
+    mocks.pathExistsMap.set(movedPath, true)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const recoveredFile = await reopened.getFileById(file.id)
+    expect(recoveredFile.path).toBe(movedPath)
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === operationId)
+    expect(operation?.status).toBe('failed')
+    expect(operation?.file_operations[0].error).toContain('manual review required')
+  })
+
+  it('recovery is idempotent across repeated launches', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const movedPath = join(destinationPath, 'Documents', 'test.pdf')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'apply'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, movedPath, 'pending', null],
+    )
+    mocks.pathExistsMap.set(file.path, false)
+    mocks.pathExistsMap.set(movedPath, true)
+
+    connections[0].close()
+    const first = new NativeFileRepository()
+    const firstHistory = await first.getOrganizationOperations()
+    expect(firstHistory.find(op => op.id === operationId)?.status).toBe('completed')
+
+    // A second launch must not change the recovered state.
+    const second = new NativeFileRepository()
+    const secondHistory = await second.getOrganizationOperations()
+    const operation = secondHistory.find(op => op.id === operationId)
+    expect(operation?.status).toBe('completed')
+    expect(operation?.file_operations[0].status).toBe('completed')
+    expect((await second.getFileById(file.id)).path).toBe(movedPath)
+  })
+
+  it('marks legacy operations without operation_type as failed', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status) VALUES ($1, $2)`,
+      [new Date().toISOString(), 'pending'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, join(destinationPath, 'Documents', file.name), 'pending', null],
+    )
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === operationId)
+    expect(operation?.status).toBe('failed')
+    expect(operation?.file_operations[0].error).toContain('Legacy operation')
+  })
+
+  it('keeps interrupted operations pending when recovery fails, then retries', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const movedPath = join(destinationPath, 'Documents', 'test.pdf')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'apply'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, movedPath, 'pending', null],
+    )
+    mocks.pathExistsMap.set(file.path, false)
+    mocks.pathExistsMap.set(movedPath, true)
+
+    // Crash after the files row is updated but before the item status write.
+    crashOnExecute = query => query.includes('UPDATE operation_items SET status')
+
+    connections[0].close()
+    const firstAttempt = new NativeFileRepository()
+
+    // A crashed recovery must not discard or corrupt the operation: the item
+    // stays pending even though the files row already reflects the move.
+    const pendingHistory = await firstAttempt.getOrganizationOperations()
+    expect(pendingHistory.find(op => op.id === operationId)?.status).toBe('pending')
+    expect(pendingHistory.find(op => op.id === operationId)?.file_operations[0].status)
+      .toBe('pending')
+    expect((await firstAttempt.getFileById(file.id)).path).toBe(movedPath)
+
+    const secondAttempt = new NativeFileRepository()
+    const recoveredHistory = await secondAttempt.getOrganizationOperations()
+    const operation = recoveredHistory.find(op => op.id === operationId)
+    expect(operation?.status).toBe('completed')
+    expect(operation?.file_operations[0].status).toBe('completed')
+    expect((await secondAttempt.getFileById(file.id)).path).toBe(movedPath)
+  })
+
+  it('converges when a crash happens after the is_missing write but before the item write', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const movedPath = join(destinationPath, 'Documents', 'test.pdf')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'apply'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, movedPath, 'pending', null],
+    )
+    mocks.pathExistsMap.set(file.path, false)
+    mocks.pathExistsMap.set(movedPath, false)
+
+    crashOnExecute = query => query.includes('UPDATE operation_items SET status')
+
+    connections[0].close()
+    const firstAttempt = new NativeFileRepository()
+
+    // is_missing was committed but the item is still pending.
+    expect((await firstAttempt.getFileById(file.id)).is_missing).toBe(true)
+    expect((await firstAttempt.getOrganizationOperations())
+      .find(op => op.id === operationId)?.status).toBe('pending')
+
+    const secondAttempt = new NativeFileRepository()
+    const recoveredFile = await secondAttempt.getFileById(file.id)
+    expect(recoveredFile.is_missing).toBe(true)
+    const operation = (await secondAttempt.getOrganizationOperations())
+      .find(op => op.id === operationId)
+    expect(operation?.status).toBe('failed')
+    expect(operation?.file_operations[0].status).toBe('failed')
+    expect(operation?.file_operations[0].error).toContain('File is missing')
+  })
+
+  it('finalizes an operation when the crash happened after its last item write', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const movedPath = join(destinationPath, 'Documents', 'test.pdf')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'apply'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, movedPath, 'pending', null],
+    )
+    mocks.pathExistsMap.set(file.path, false)
+    mocks.pathExistsMap.set(movedPath, true)
+
+    // Crash on the operation finalization write, after every item resolved.
+    crashOnExecute = query => query.startsWith('UPDATE operations SET status')
+
+    connections[0].close()
+    const firstAttempt = new NativeFileRepository()
+
+    const pendingHistory = await firstAttempt.getOrganizationOperations()
+    const pendingOperation = pendingHistory.find(op => op.id === operationId)
+    expect(pendingOperation?.status).toBe('pending')
+    expect(pendingOperation?.file_operations[0].status).toBe('completed')
+
+    const secondAttempt = new NativeFileRepository()
+    const operation = (await secondAttempt.getOrganizationOperations())
+      .find(op => op.id === operationId)
+    expect(operation?.status).toBe('completed')
+    expect((await secondAttempt.getFileById(file.id)).path).toBe(movedPath)
+  })
+
+  it('converges when a crash happens between items of the same operation', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    scanResults = [
+      {
+        path: join(sourcePath, 'file1.pdf'),
+        name: 'file1.pdf',
+        extension: 'pdf',
+        size_bytes: 100,
+        created_at: null,
+        modified_at: null,
+        category: 'Documents',
+      },
+      {
+        path: join(sourcePath, 'file2.pdf'),
+        name: 'file2.pdf',
+        extension: 'pdf',
+        size_bytes: 100,
+        created_at: null,
+        modified_at: null,
+        category: 'Documents',
+      },
+    ]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file1 = scanned[0]
+    const file2 = scanned[1]
+    const moved1 = join(destinationPath, 'Documents', 'file1.pdf')
+    const moved2 = join(destinationPath, 'Documents', 'file2.pdf')
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'apply'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file1.id, file1.path, moved1, 'pending', null],
+    )
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file2.id, file2.path, moved2, 'pending', null],
+    )
+    mocks.pathExistsMap.set(file1.path, false)
+    mocks.pathExistsMap.set(moved1, true)
+    mocks.pathExistsMap.set(file2.path, false)
+    mocks.pathExistsMap.set(moved2, true)
+
+    crashOnExecute = query => query.includes('UPDATE operation_items SET status')
+
+    connections[0].close()
+    const firstAttempt = new NativeFileRepository()
+    expect((await firstAttempt.getOrganizationOperations())
+      .find(op => op.id === operationId)?.status).toBe('pending')
+
+    const secondAttempt = new NativeFileRepository()
+    const operation = (await secondAttempt.getOrganizationOperations())
+      .find(op => op.id === operationId)
+    expect(operation?.status).toBe('completed')
+    expect(operation?.successful_files).toBe(2)
+    expect((await secondAttempt.getFileById(file1.id)).path).toBe(moved1)
+    expect((await secondAttempt.getFileById(file2.id)).path).toBe(moved2)
+  })
+
+  it('converges when a crash happens during legacy operation handling', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const movedPath = join(destinationPath, 'Documents', 'test.pdf')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status) VALUES ($1, $2)`,
+      [new Date().toISOString(), 'pending'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, movedPath, 'pending', null],
+    )
+    mocks.pathExistsMap.set(file.path, false)
+    mocks.pathExistsMap.set(movedPath, true)
+
+    crashOnExecute = query => query.includes('UPDATE operation_items SET status')
+
+    connections[0].close()
+    const firstAttempt = new NativeFileRepository()
+    expect((await firstAttempt.getOrganizationOperations())
+      .find(op => op.id === operationId)?.status).toBe('pending')
+
+    const secondAttempt = new NativeFileRepository()
+    const operation = (await secondAttempt.getOrganizationOperations())
+      .find(op => op.id === operationId)
+    expect(operation?.status).toBe('failed')
+    expect(operation?.file_operations[0].error).toContain('Legacy operation')
+    // The file stays at the moved location; recovery never moves files itself.
+    expect((await secondAttempt.getFileById(file.id)).path).toBe(file.path)
+  })
+
+  it('marks pending items without a file record as failed instead of skipping them', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    await repository.scanFolder(sourcePath)
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'apply'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, null, join(sourcePath, 'ghost.pdf'), join(destinationPath, 'ghost.pdf'), 'pending', null],
+    )
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const operation = (await reopened.getOrganizationOperations())
+      .find(op => op.id === operationId)
+    expect(operation?.status).toBe('failed')
+    expect(operation?.file_operations[0].status).toBe('failed')
+    expect(operation?.file_operations[0].error).toContain('no file record')
+  })
+
+  it('clears is_missing when a file reappears at its original path during recovery', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const movedPath = join(destinationPath, 'Documents', 'test.pdf')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      'UPDATE files SET is_missing = 1 WHERE id = $1',
+      [file.id],
+    )
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'apply'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, movedPath, 'pending', null],
+    )
+    mocks.pathExistsMap.set(file.path, true)
+    mocks.pathExistsMap.set(movedPath, false)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const recoveredFile = await reopened.getFileById(file.id)
+    expect(recoveredFile.path).toBe(file.path)
+    expect(recoveredFile.is_missing).toBe(false)
+
+    const operation = (await reopened.getOrganizationOperations())
+      .find(op => op.id === operationId)
+    expect(operation?.status).toBe('failed')
+    expect(operation?.file_operations[0].error)
+      .toContain('File move did not complete')
+  })
+
+  it('converges when a crash happens during undo after the files write', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const movedPath = join(destinationPath, 'Documents', 'test.pdf')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      'UPDATE files SET path = $1 WHERE id = $2',
+      [movedPath, file.id],
+    )
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'undo'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, movedPath, 'pending', null],
+    )
+    // The undo moved the file back before the crash.
+    mocks.pathExistsMap.set(file.path, true)
+    mocks.pathExistsMap.set(movedPath, false)
+
+    crashOnExecute = query => query.includes('UPDATE operation_items SET status')
+
+    connections[0].close()
+    const firstAttempt = new NativeFileRepository()
+
+    // files.path was already restored but the item is still pending.
+    expect((await firstAttempt.getFileById(file.id)).path).toBe(file.path)
+    expect((await firstAttempt.getOrganizationOperations())
+      .find(op => op.id === operationId)?.status).toBe('pending')
+
+    const secondAttempt = new NativeFileRepository()
+    const operation = (await secondAttempt.getOrganizationOperations())
+      .find(op => op.id === operationId)
+    expect(operation?.status).toBe('undone')
+    expect(operation?.file_operations[0].status).toBe('undone')
+
+    // status and undone_at must be written together.
+    const stored = connections.at(-1).connection
+      .prepare('SELECT status, undone_at FROM operations WHERE id = ?')
+      .get(operationId)
+    expect(stored.status).toBe('undone')
+    expect(stored.undone_at).not.toBeNull()
+  })
+
+  it('recovers a crash after the undo marker but before any item was staged', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const movedPath = join(destinationPath, 'Documents', 'test.pdf')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const applied = await repository.applyOrganization([{
+      file_id: file.id,
+      destination_path: movedPath,
+    }])
+    expect(applied.status).toBe('completed')
+
+    // Crash window: the operation was marked pending/'undo' but the app died
+    // before the first item was staged, so every item is still 'completed'.
+    const database = connections[0]
+    await database.execute(
+      `UPDATE operations SET status = 'pending', undone_at = NULL, operation_type = 'undo'
+       WHERE id = $1`,
+      [applied.id],
+    )
+    mocks.pathExistsMap.set(file.path, false)
+    mocks.pathExistsMap.set(movedPath, true)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === applied.id)
+    // Nothing was undone, so the operation resolves back to the organize result.
+    expect(operation?.status).toBe('completed')
+    expect(operation?.operation_type).toBe('organize')
+    expect(operation?.file_operations[0].status).toBe('completed')
+    expect((await reopened.getFileById(file.id)).path).toBe(movedPath)
+  })
+
+  it('recovers a crash midway through undo staging', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    scanResults = [
+      {
+        path: join(sourcePath, 'file1.pdf'),
+        name: 'file1.pdf',
+        extension: 'pdf',
+        size_bytes: 100,
+        created_at: null,
+        modified_at: null,
+        category: 'Documents',
+      },
+      {
+        path: join(sourcePath, 'file2.pdf'),
+        name: 'file2.pdf',
+        extension: 'pdf',
+        size_bytes: 100,
+        created_at: null,
+        modified_at: null,
+        category: 'Documents',
+      },
+    ]
+    const scanned = await repository.scanFolder(sourcePath)
+    const moved1 = join(destinationPath, 'Documents', 'file1.pdf')
+    const moved2 = join(destinationPath, 'Documents', 'file2.pdf')
+
+    const applied = await repository.applyOrganization([
+      { file_id: scanned[0].id, destination_path: moved1 },
+      { file_id: scanned[1].id, destination_path: moved2 },
+    ])
+    expect(applied.status).toBe('completed')
+
+    // Crash window: op marked pending/'undo', first item staged 'pending',
+    // second item still 'completed'. The undo itself never ran.
+    const database = connections[0]
+    await database.execute(
+      `UPDATE operations SET status = 'pending', undone_at = NULL, operation_type = 'undo'
+       WHERE id = $1`,
+      [applied.id],
+    )
+    await database.execute(
+      `UPDATE operation_items SET status = 'pending', error = NULL
+       WHERE operation_id = $1 AND file_id = $2`,
+      [applied.id, scanned[0].id],
+    )
+    mocks.pathExistsMap.set(join(sourcePath, 'file1.pdf'), false)
+    mocks.pathExistsMap.set(moved1, true)
+    mocks.pathExistsMap.set(join(sourcePath, 'file2.pdf'), false)
+    mocks.pathExistsMap.set(moved2, true)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === applied.id)
+    expect(operation?.status).toBe('completed')
+    expect(operation?.operation_type).toBe('organize')
+    expect(operation?.file_operations.map(item => item.status))
+      .toEqual(['completed', 'completed'])
+    expect(operation?.file_operations[0].error).toContain('Undo did not complete')
+    expect((await reopened.getFileById(scanned[0].id)).path).toBe(moved1)
+    expect((await reopened.getFileById(scanned[1].id)).path).toBe(moved2)
+  })
+
+  it('keeps the operation pending when check_path_exists fails, then recovers on retry', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const movedPath = join(destinationPath, 'Documents', 'test.pdf')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const database = connections[0]
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'apply'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file.id, file.path, movedPath, 'pending', null],
+    )
+    mocks.pathExistsMap.set(file.path, false)
+    mocks.pathExistsMap.set(movedPath, true)
+
+    let failPathChecks = true
+    const baseInvoke = mocks.invoke.getMockImplementation()
+    mocks.invoke.mockImplementation(async (command, payload) => {
+      if (command === 'check_path_exists' && failPathChecks) {
+        throw new Error('path check unavailable')
+      }
+      return baseInvoke(command, payload)
+    })
+
+    const firstAttempt = new NativeFileRepository()
+    await firstAttempt.getFiles()
+
+    // The failed recovery must leave the operation pending for the next launch.
+    const stillPending = connections.at(-1).connection
+      .prepare('SELECT status FROM operations WHERE id = ?')
+      .get(operationId)
+    expect(stillPending.status).toBe('pending')
+
+    failPathChecks = false
+    const secondAttempt = new NativeFileRepository()
+    const operation = (await secondAttempt.getOrganizationOperations())
+      .find(op => op.id === operationId)
+    expect(operation?.status).toBe('completed')
+    expect((await secondAttempt.getFileById(file.id)).path).toBe(movedPath)
+  })
+
+  it('marks an undo with both undone and failed items as partially completed', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    scanResults = [
+      {
+        path: join(sourcePath, 'file1.pdf'),
+        name: 'file1.pdf',
+        extension: 'pdf',
+        size_bytes: 100,
+        created_at: null,
+        modified_at: null,
+        category: 'Documents',
+      },
+      {
+        path: join(sourcePath, 'file2.pdf'),
+        name: 'file2.pdf',
+        extension: 'pdf',
+        size_bytes: 100,
+        created_at: null,
+        modified_at: null,
+        category: 'Documents',
+      },
+    ]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file1 = scanned[0]
+    const file2 = scanned[1]
+    const moved1 = join(destinationPath, 'Documents', 'file1.pdf')
+    const moved2 = join(destinationPath, 'Documents', 'file2.pdf')
+
+    const database = connections[0]
+    await database.execute(
+      'UPDATE files SET path = $1 WHERE id = $2',
+      [moved2, file2.id],
+    )
+    await database.execute(
+      `INSERT INTO operations (created_at, status, operation_type) VALUES ($1, $2, $3)`,
+      [new Date().toISOString(), 'pending', 'undo'],
+    )
+    const operationId = database.connection
+      .prepare('SELECT last_insert_rowid() as id')
+      .get().id
+    // file1 was undone before the crash; file2's undo was still pending and
+    // its file is now missing from both locations.
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file1.id, file1.path, moved1, 'undone', null],
+    )
+    await database.execute(
+      `INSERT INTO operation_items (operation_id, file_id, from_path, to_path, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [operationId, file2.id, file2.path, moved2, 'pending', null],
+    )
+
+    mocks.pathExistsMap.set(file1.path, true)
+    mocks.pathExistsMap.set(moved1, false)
+    mocks.pathExistsMap.set(file2.path, false)
+    mocks.pathExistsMap.set(moved2, false)
+
+    connections[0].close()
+    const reopened = new NativeFileRepository()
+
+    const history = await reopened.getOrganizationOperations()
+    const operation = history.find(op => op.id === operationId)
+    // undone + failed must not collapse into 'undone'.
+    expect(operation?.status).toBe('partially_completed')
+    expect(operation?.operation_type).toBe('undo')
+    expect(operation?.file_operations.map(item => item.status))
+      .toEqual(['undone', 'failed'])
+
+    const stored = connections.at(-1).connection
+      .prepare('SELECT status, undone_at, operation_type FROM operations WHERE id = ?')
+      .get(operationId)
+    expect(stored.status).toBe('partially_completed')
+    expect(stored.undone_at).toBeNull()
+    expect(stored.operation_type).toBe('undo')
+    expect((await reopened.getFileById(file2.id)).is_missing).toBe(true)
+  })
+
+  it('restores operation_type when a live undo fails for every file', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const movedPath = join(destinationPath, 'Documents', 'test.pdf')
+    scanResults = [{
+      path: join(sourcePath, 'test.pdf'),
+      name: 'test.pdf',
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    }]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file = scanned[0]
+
+    const applied = await repository.applyOrganization([{
+      file_id: file.id,
+      destination_path: movedPath,
+    }])
+    expect(applied.status).toBe('completed')
+
+    const baseInvoke = mocks.invoke.getMockImplementation()
+    mocks.invoke.mockImplementation(async (command, payload) => {
+      if (command === 'undo_safe_moves') {
+        return (payload?.moves ?? []).map(move => ({
+          ...move,
+          status: 'failed',
+          error: 'undo denied by filesystem',
+        }))
+      }
+      return baseInvoke(command, payload)
+    })
+
+    const undone = await repository.undoOrganization(applied.id)
+    // The apply result still stands and history shows an organize, not an undo.
+    expect(undone.status).toBe('completed')
+    expect(undone.operation_type).toBe('organize')
+
+    const stored = connections[0].connection
+      .prepare('SELECT status, undone_at, operation_type FROM operations WHERE id = ?')
+      .get(applied.id)
+    expect(stored.status).toBe('completed')
+    expect(stored.undone_at).toBeNull()
+    expect(stored.operation_type).toBe('apply')
+    expect((await repository.getFileById(file.id)).path).toBe(movedPath)
   })
 })

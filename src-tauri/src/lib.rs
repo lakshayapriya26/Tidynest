@@ -3,9 +3,10 @@ mod scanner;
 mod commands;
 
 use commands::{
-  apply_safe_moves, clear_destination_folder, clear_source_folder, restore_destination_folder,
-  preview_safe_moves, restore_source_folder, scan_folder, select_destination_folder, select_folder,
-  undo_safe_moves, SelectedFolders,
+  apply_safe_moves, check_path_exists, clear_destination_folder, clear_source_folder,
+  restore_destination_folder, preview_safe_moves,
+  restore_source_folder, scan_folder, select_destination_folder, select_folder, undo_safe_moves,
+  SelectedFolders,
 };
 use tauri_plugin_sql::{Migration, MigrationKind};
 
@@ -22,6 +23,12 @@ pub fn run() {
       version: 2,
       description: "track_watched_folder_status",
       sql: include_str!("../../migrations/002_watched_folder_status.sql"),
+      kind: MigrationKind::Up,
+    },
+    Migration {
+      version: 3,
+      description: "add_operation_type",
+      sql: include_str!("../../migrations/003_operation_type.sql"),
       kind: MigrationKind::Up,
     },
   ];
@@ -55,7 +62,8 @@ pub fn run() {
       scan_folder,
       preview_safe_moves,
       apply_safe_moves,
-      undo_safe_moves
+      undo_safe_moves,
+      check_path_exists
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");
