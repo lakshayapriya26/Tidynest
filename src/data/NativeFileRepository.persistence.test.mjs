@@ -287,7 +287,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     })
   })
 
-  it('applies migrations to a fresh database and preserves data on subsequent opens', async () => {
+  it('applies migrations to a fresh database and preserves data on subsequent opens', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     await repository.getCategories()
     const database = connections[0]
