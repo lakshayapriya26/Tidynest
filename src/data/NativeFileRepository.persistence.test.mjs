@@ -50,6 +50,10 @@ const migrations = [
     version: 3,
     path: new URL('../../migrations/003_operation_type.sql', import.meta.url),
   },
+  {
+    version: 4,
+    path: new URL('../../migrations/004_smart_category.sql', import.meta.url),
+  },
 ]
 
 class TemporarySqliteDatabase {
@@ -1673,5 +1677,65 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(stored.undone_at).toBeNull()
     expect(stored.operation_type).toBe('apply')
     expect((await repository.getFileById(file.id)).path).toBe(movedPath)
+  })
+
+  it('stores the scanner smart category and preserves manual overrides across rescans', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    scanResults = [{
+      path: join(sourcePath, 'screenshot_2024.png'),
+      name: 'screenshot_2024.png',
+      extension: 'png',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Images',
+      smart_category: 'Screenshots',
+    }]
+    const [file] = await repository.scanFolder(sourcePath)
+    expect(file.smart_category).toBe('Screenshots')
+    expect(file.smart_category_manual).toBe(false)
+
+    // A manual override wins over the scanner's guess and survives rescans.
+    const manual = await repository.setSmartCategory(file.id, 'Wallpapers')
+    expect(manual.smart_category).toBe('Wallpapers')
+    expect(manual.smart_category_manual).toBe(true)
+
+    scanResults = [{ ...scanResults[0], smart_category: 'AI Generated' }]
+    const [rescanned] = await repository.scanFolder(sourcePath)
+    expect(rescanned.smart_category).toBe('Wallpapers')
+    expect(rescanned.smart_category_manual).toBe(true)
+
+    // Resetting to automatic clears the override; the next scan recomputes.
+    const reset = await repository.setSmartCategory(file.id, null)
+    expect(reset.smart_category).toBeNull()
+    expect(reset.smart_category_manual).toBe(false)
+
+    const [rescannedAgain] = await repository.scanFolder(sourcePath)
+    expect(rescannedAgain.smart_category).toBe('AI Generated')
+    expect(rescannedAgain.smart_category_manual).toBe(false)
+  })
+
+  it('updates the automatic smart category on rescan when no manual override exists', async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    scanResults = [{
+      path: join(sourcePath, 'wallpaper.png'),
+      name: 'wallpaper.png',
+      extension: 'png',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Images',
+      smart_category: 'Wallpapers',
+    }]
+    const [file] = await repository.scanFolder(sourcePath)
+    expect(file.smart_category).toBe('Wallpapers')
+
+    scanResults = [{ ...scanResults[0], name: 'screenshot.png', smart_category: 'Screenshots' }]
+    // Keep the same path so the upsert conflicts on path, not name.
+    const [rescanned] = await repository.scanFolder(sourcePath)
+    expect(rescanned.smart_category).toBe('Screenshots')
+    expect(rescanned.smart_category_manual).toBe(false)
   })
 })

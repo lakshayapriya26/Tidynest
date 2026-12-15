@@ -2,46 +2,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { fileRepository, isDesktopEnvironment } from '../data/repository'
 import type { Category, FileRecord, OrganizationOperation, ProposedMove } from '../types'
 import type { AppSettings } from '../lib/appSettings'
+import {
+  buildDestinationPath,
+  isVirtualPathOccupied,
+  resolveParentFolder,
+  smartCategoryOptionsFor,
+  uniqueVirtualPath,
+} from '../lib/smartCategories'
 
 const folderName = (category: string) => category === 'Editing Assets and Plugins' ? 'Editing Assets' : category
-
-function splitName(name: string) {
-  const dot = name.lastIndexOf('.')
-  return dot > 0
-    ? { stem: name.slice(0, dot), extension: name.slice(dot) }
-    : { stem: name, extension: '' }
-}
-
-function comparablePath(path: string) {
-  return path.replace(/\\/g, '/').replace(/\/+$/, '').toLocaleLowerCase()
-}
-
-function uniqueVirtualPath(requested: string, fileId: number, files: FileRecord[], planned: ProposedMove[]) {
-  let destination = requested
-  const separator = requested.includes('\\') ? '\\' : '/'
-  const { stem, extension } = splitName(requested.split(/[\\/]/).pop() || '')
-  const lastSeparator = Math.max(requested.lastIndexOf('/'), requested.lastIndexOf('\\'))
-  const directory = lastSeparator >= 0 ? requested.slice(0, lastSeparator) : ''
-  let suffix = 2
-  while (
-    files.some(file => file.id !== fileId && comparablePath(file.path) === comparablePath(destination)) ||
-    planned.some(move => move.file_id !== fileId && comparablePath(move.destination_path) === comparablePath(destination))
-  ) {
-    destination = `${directory ? `${directory}${separator}` : ''}${stem} (${suffix++})${extension}`
-  }
-  return destination
-}
-
-function isVirtualPathOccupied(requested: string, fileId: number, files: FileRecord[], planned: ProposedMove[]) {
-  return files.some(file => file.id !== fileId && comparablePath(file.path) === comparablePath(requested)) ||
-    planned.some(move => move.file_id !== fileId && comparablePath(move.destination_path) === comparablePath(requested))
-}
-
-function joinDestination(root: string, category: string, fileName: string) {
-  const separator = root.includes('\\') ? '\\' : '/'
-  const cleanRoot = root.replace(/[\\/]+$/, '')
-  return [cleanRoot, category, fileName].join(separator)
-}
 
 interface OrganizeProps {
   settings: AppSettings
@@ -80,8 +49,12 @@ export function Organize({ settings, onSettingsChange }: OrganizeProps) {
       if (!selected.has(file.id)) continue
       const category = categories.find(item => item.id === file.category_id)
       const categoryName = folderName(category?.name || 'Other')
-      const categoryFolder = settings.categoryFolderNames[file.category_id] || categoryName
-      const requested = joinDestination(root, categoryFolder, file.name)
+      const parentFolder = resolveParentFolder(
+        file.category_id,
+        category?.name || 'Other',
+        settings.categoryFolderNames,
+      )
+      const requested = buildDestinationPath(root, parentFolder, file.smart_category, file.name)
       const destinationPath = settings.duplicateHandling === 'rename'
         ? uniqueVirtualPath(requested, file.id, files, moves)
         : requested
@@ -165,6 +138,17 @@ export function Organize({ settings, onSettingsChange }: OrganizeProps) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setApplying(false)
+    }
+  }
+
+  const changeSmartCategory = async (fileId: number, value: string) => {
+    if (!fileRepository.setSmartCategory) return
+    setError('')
+    try {
+      const updated = await fileRepository.setSmartCategory(fileId, value === '' ? null : value)
+      setFiles(previous => previous.map(file => file.id === fileId ? updated : file))
+    } catch (err) {
+      setError(`Could not update the smart category: ${String(err)}`)
     }
   }
 
@@ -259,15 +243,35 @@ export function Organize({ settings, onSettingsChange }: OrganizeProps) {
             <h2 className="font-semibold text-gray-100">{folderName(category.name)}</h2>
             <span className="text-sm text-gray-400">{categoryFiles.length} files</span>
           </div>
-          {categoryFiles.map(file => (
+          {categoryFiles.map(file => {
+            const smartOptions = smartCategoryOptionsFor(category.name)
+            return (
             <label key={file.id} className="grid cursor-pointer grid-cols-[24px_minmax(0,1fr)] gap-3 border-b border-slate-800 p-3 last:border-0 hover:bg-slate-800/60">
               <input type="checkbox" checked={selected.has(file.id)} onChange={() => toggleFile(file.id)} />
               <div className="min-w-0">
                 <p className="truncate font-medium text-gray-200">{file.name}</p>
                 <p className="truncate text-xs text-gray-500">{file.path}</p>
+                {smartOptions.length > 0 && (
+                  <select
+                    value={file.smart_category ?? ''}
+                    onChange={event => void changeSmartCategory(file.id, event.target.value)}
+                    onClick={event => event.stopPropagation()}
+                    className="mt-1 rounded border border-slate-600 bg-slate-900 px-2 py-1 text-xs text-gray-200"
+                    aria-label={`Smart category for ${file.name}`}
+                  >
+                    <option value="">Auto</option>
+                    {file.smart_category && !smartOptions.includes(file.smart_category) && (
+                      <option value={file.smart_category}>{file.smart_category}</option>
+                    )}
+                    {smartOptions.map(option => (
+                      <option key={option} value={option}>{option}</option>
+                    ))}
+                  </select>
+                )}
               </div>
             </label>
-          ))}
+            )
+          })}
         </section>
       ))}
 

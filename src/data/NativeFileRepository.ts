@@ -44,9 +44,10 @@ const SORT_COLUMNS = {
   created_at: 'created_at',
 } as const
 
-interface DatabaseFile extends Omit<FileRecord, 'is_favorite' | 'is_missing'> {
+interface DatabaseFile extends Omit<FileRecord, 'is_favorite' | 'is_missing' | 'smart_category_manual'> {
   is_favorite: number | boolean
   is_missing: number | boolean
+  smart_category_manual?: number | boolean
 }
 
 interface DatabaseCategoryStorage {
@@ -81,6 +82,7 @@ interface NativeScannedFile {
   created_at: string | null
   modified_at: string | null
   category: string
+  smart_category?: string | null
 }
 
 function mapFile(row: DatabaseFile): FileRecord {
@@ -88,6 +90,8 @@ function mapFile(row: DatabaseFile): FileRecord {
     ...row,
     is_favorite: Boolean(row.is_favorite),
     is_missing: Boolean(row.is_missing),
+    smart_category: row.smart_category ?? null,
+    smart_category_manual: Boolean(row.smart_category_manual),
   }
 }
 
@@ -384,7 +388,7 @@ export class NativeFileRepository implements FileRepository {
       const batch = files.slice(offset, offset + 80)
       const values: unknown[] = []
       const tuples = batch.map((file, index) => {
-        const base = index * 9
+        const base = index * 11
         values.push(
           folderId,
           file.path,
@@ -395,14 +399,16 @@ export class NativeFileRepository implements FileRepository {
           normalizeTimestamp(file.created_at),
           normalizeTimestamp(file.modified_at),
           scannedAt,
+          file.smart_category ?? null,
+          0,
         )
-        return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9})`
+        return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11})`
       })
 
       await database.execute(
         `INSERT INTO files (
           folder_id, path, name, extension, category_id, size_bytes,
-          created_at, modified_at, scanned_at
+          created_at, modified_at, scanned_at, smart_category, smart_category_manual
         ) VALUES ${tuples.join(', ')}
         ON CONFLICT(path) DO UPDATE SET
           folder_id = excluded.folder_id,
@@ -413,7 +419,12 @@ export class NativeFileRepository implements FileRepository {
           created_at = excluded.created_at,
           modified_at = excluded.modified_at,
           is_missing = 0,
-          scanned_at = excluded.scanned_at`,
+          scanned_at = excluded.scanned_at,
+          smart_category = CASE
+            WHEN files.smart_category_manual = 1 THEN files.smart_category
+            ELSE excluded.smart_category
+          END,
+          smart_category_manual = files.smart_category_manual`,
         values,
       )
     }
@@ -491,6 +502,19 @@ export class NativeFileRepository implements FileRepository {
     await database.execute(
       'UPDATE files SET is_favorite = $1 WHERE id = $2',
       [file.is_favorite ? 0 : 1, fileId],
+    )
+    const updated = await this.getFileById(fileId)
+    if (!updated) throw new Error(`File with id ${fileId} was not available after updating`)
+    return updated
+  }
+
+  async setSmartCategory(fileId: number, smartCategory: string | null): Promise<FileRecord> {
+    const file = await this.getFileById(fileId)
+    if (!file) throw new Error(`File with id ${fileId} not found`)
+    const database = await this.database()
+    await database.execute(
+      'UPDATE files SET smart_category = $1, smart_category_manual = $2 WHERE id = $3',
+      [smartCategory, smartCategory === null ? 0 : 1, fileId],
     )
     const updated = await this.getFileById(fileId)
     if (!updated) throw new Error(`File with id ${fileId} was not available after updating`)
@@ -839,6 +863,7 @@ export class NativeFileRepository implements FileRepository {
           created_at: file.created_at,
           modified_at: file.modified_at,
           category: (await this.getCategoryById(file.category_id))?.name ?? 'Other',
+          smart_category: file.smart_category,
         })
       }
       await this.upsertScannedFiles(folderId, nativeFiles)

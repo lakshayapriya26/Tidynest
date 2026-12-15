@@ -39,6 +39,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: true,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   {
     id: 2,
@@ -53,6 +55,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: false,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   {
     id: 3,
@@ -67,6 +71,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: false,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   // Videos
   {
@@ -82,6 +88,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: true,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   {
     id: 5,
@@ -96,6 +104,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: false,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   // Audio
   {
@@ -111,6 +121,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: false,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   {
     id: 7,
@@ -125,6 +137,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: false,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   // Documents
   {
@@ -140,6 +154,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: true,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   {
     id: 9,
@@ -154,6 +170,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: false,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   {
     id: 10,
@@ -168,6 +186,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: false,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   // Archives
   {
@@ -183,6 +203,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: false,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   {
     id: 12,
@@ -197,6 +219,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: false,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   // Editing Assets and Plugins
   {
@@ -212,6 +236,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: true,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   {
     id: 14,
@@ -226,6 +252,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: false,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   // Installers
   {
@@ -241,6 +269,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: false,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
   // Other
   {
@@ -256,6 +286,8 @@ const SAMPLE_FILES: FileRecord[] = [
     is_favorite: false,
     is_missing: false,
     scanned_at: '2024-12-01T08:00:00Z',
+    smart_category: null,
+    smart_category_manual: false,
   },
 ];
 
@@ -376,12 +408,18 @@ export class SampleRepository implements FileRepository {
   private nextOperationId = this.operations.reduce((max, operation) => Math.max(max, operation.id), 0) + 1;
 
   private restoreFiles(): FileRecord[] {
-    if (typeof localStorage === 'undefined') return SAMPLE_FILES.map(file => ({ ...file }));
+    const withDefaults = (file: FileRecord): FileRecord => Object.assign(
+      { smart_category: null, smart_category_manual: false },
+      file,
+    );
+    if (typeof localStorage === 'undefined') return SAMPLE_FILES.map(file => withDefaults({ ...file }));
     try {
       const saved = localStorage.getItem('tidynest.demo.files');
-      return saved ? JSON.parse(saved) : SAMPLE_FILES.map(file => ({ ...file }));
+      return saved
+        ? (JSON.parse(saved) as FileRecord[]).map(withDefaults)
+        : SAMPLE_FILES.map(file => withDefaults({ ...file }));
     } catch {
-      return SAMPLE_FILES.map(file => ({ ...file }));
+      return SAMPLE_FILES.map(file => withDefaults({ ...file }));
     }
   }
 
@@ -524,6 +562,17 @@ export class SampleRepository implements FileRepository {
     }
     
     file.is_favorite = !file.is_favorite;
+    this.persist();
+    return file;
+  }
+
+  async setSmartCategory(fileId: number, smartCategory: string | null): Promise<FileRecord> {
+    const file = this.files.find(f => f.id === fileId);
+    if (!file) {
+      throw new Error(`File with id ${fileId} not found`);
+    }
+    file.smart_category = smartCategory;
+    file.smart_category_manual = smartCategory !== null;
     this.persist();
     return file;
   }

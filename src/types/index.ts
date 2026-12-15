@@ -12,6 +12,8 @@ export interface FileRecord {
   is_favorite: boolean;
   is_missing: boolean;
   scanned_at: string;
+  smart_category: string | null;
+  smart_category_manual: boolean;
 }
 
 // Category information

@@ -48,6 +48,12 @@ export interface FileRepository {
    * Toggle favorite status
    */
   toggleFavorite(fileId: number): Promise<FileRecord>;
+
+  /**
+   * Set or clear a file's smart organization label.
+   * Pass null to return the file to automatic classification.
+   */
+  setSmartCategory?(fileId: number, smartCategory: string | null): Promise<FileRecord>;
   
   /**
    * Get favorite files

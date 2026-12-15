@@ -1,4 +1,6 @@
-use crate::categorization::{get_category_for_extension, is_incomplete_download};
+use crate::categorization::{
+    get_category_for_extension, get_smart_category, has_image_signature, is_incomplete_download,
+};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,6 +14,7 @@ pub struct ScannedFile {
     pub created_at: Option<String>,
     pub modified_at: Option<String>,
     pub category: String,
+    pub smart_category: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -121,10 +124,17 @@ fn scan_recursive(
                 .and_then(|e| e.to_str())
                 .map(|e| e.to_lowercase());
 
-            let category = extension
-                .as_deref()
-                .map(get_category_for_extension)
-                .unwrap_or("Other");
+            let ext_str = extension.as_deref().unwrap_or("");
+            let mut category = get_category_for_extension(ext_str);
+            let mut smart_category =
+                get_smart_category(ext_str, filename).map(str::to_string);
+
+            // Files with missing or unrecognized extensions get one cheap
+            // signature check so real images are not dumped into "Other".
+            if category == "Other" && has_image_signature(&path) {
+                category = "Images";
+                smart_category = get_smart_category("png", filename).map(str::to_string);
+            }
 
             let created_at = metadata.created().ok().and_then(|t| {
                 let secs = t.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
@@ -144,6 +154,7 @@ fn scan_recursive(
                 created_at,
                 modified_at,
                 category: category.to_string(),
+                smart_category,
             };
 
             files.push(scanned_file);
