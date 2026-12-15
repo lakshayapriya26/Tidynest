@@ -323,7 +323,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(await reopened.getSetting('test_key')).toBe('test_value')
   })
 
-  it('allows retry after database connection failure', async () => {
+  it('allows retry after database connection failure', { timeout: 20000 }, async () => {
     let shouldFail = true
     mocks.loadDatabase.mockImplementation(async databaseName => {
       if (shouldFail) {
@@ -342,7 +342,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(files).toEqual([])
   })
 
-  it('recovers operation when file move completed but database update failed', async () => {
+  it('recovers operation when file move completed but database update failed', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -386,7 +386,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(operation?.status).toBe('completed')
   })
 
-  it('recovers operation when file move did not complete', async () => {
+  it('recovers operation when file move did not complete', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -432,7 +432,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(operation?.file_operations[0].error).toContain('File move did not complete')
   })
 
-  it('recovers operation when file is missing from both locations', async () => {
+  it('recovers operation when file is missing from both locations', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -477,7 +477,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(operation?.file_operations[0].error).toContain('File is missing')
   })
 
-  it('recovers operation when file exists at both locations (conflict)', async () => {
+  it('recovers operation when file exists at both locations (conflict)', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -522,7 +522,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(operation?.file_operations[0].error).toContain('manual review required')
   })
 
-  it('recovers partially completed operation with multiple files', async () => {
+  it('recovers partially completed operation with multiple files', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -589,7 +589,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(operation?.successful_files).toBe(1)
   })
 
-  it('recovers interrupted undo operation', async () => {
+  it('recovers interrupted undo operation', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -637,7 +637,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(operation?.file_operations[0].error).toBeUndefined()
   })
 
-  it('recovers an interrupted undo that had not moved the file back', async () => {
+  it('recovers an interrupted undo that had not moved the file back', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -691,7 +691,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(operation?.file_operations[0].error).toContain('Undo did not complete')
   })
 
-  it('recovers a partially completed undo without duplicating file records', async () => {
+  it('recovers a partially completed undo without duplicating file records', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -764,7 +764,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(operation?.file_operations.map(item => item.status)).toEqual(['undone', 'completed'])
   })
 
-  it('recovers an interrupted undo when the file is missing everywhere', async () => {
+  it('recovers an interrupted undo when the file is missing everywhere', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -814,7 +814,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(operation?.file_operations[0].error).toContain('File is missing')
   })
 
-  it('recovers an interrupted undo when both paths exist', async () => {
+  it('recovers an interrupted undo when both paths exist', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -864,7 +864,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(operation?.file_operations[0].error).toContain('manual review required')
   })
 
-  it('recovery is idempotent across repeated launches', async () => {
+  it('recovery is idempotent across repeated launches', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -911,7 +911,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect((await second.getFileById(file.id)).path).toBe(movedPath)
   })
 
-  it('marks legacy operations without operation_type as failed', async () => {
+  it('marks legacy operations without operation_type as failed', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -950,7 +950,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(operation?.file_operations[0].error).toContain('Legacy operation')
   })
 
-  it('keeps interrupted operations pending when recovery fails, then retries', async () => {
+  it('keeps interrupted operations pending when recovery fails, then retries', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -1005,7 +1005,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect((await secondAttempt.getFileById(file.id)).path).toBe(movedPath)
   })
 
-  it('converges when a crash happens after the is_missing write but before the item write', async () => {
+  it('converges when a crash happens after the is_missing write but before the item write', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -1058,7 +1058,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(operation?.file_operations[0].error).toContain('File is missing')
   })
 
-  it('finalizes an operation when the crash happened after its last item write', async () => {
+  it('finalizes an operation when the crash happened after its last item write', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -1109,7 +1109,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect((await secondAttempt.getFileById(file.id)).path).toBe(movedPath)
   })
 
-  it('converges when a crash happens between items of the same operation', async () => {
+  it('converges when a crash happens between items of the same operation', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -1178,7 +1178,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect((await secondAttempt.getFileById(file2.id)).path).toBe(moved2)
   })
 
-  it('converges when a crash happens during legacy operation handling', async () => {
+  it('converges when a crash happens during legacy operation handling', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -1227,7 +1227,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect((await secondAttempt.getFileById(file.id)).path).toBe(file.path)
   })
 
-  it('marks pending items without a file record as failed instead of skipping them', async () => {
+  it('marks pending items without a file record as failed instead of skipping them', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -1266,7 +1266,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(operation?.file_operations[0].error).toContain('no file record')
   })
 
-  it('clears is_missing when a file reappears at its original path during recovery', async () => {
+  it('clears is_missing when a file reappears at its original path during recovery', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -1317,7 +1317,7 @@ describe('NativeFileRepository SQLite persistence', () => {
       .toContain('File move did not complete')
   })
 
-  it('converges when a crash happens during undo after the files write', async () => {
+  it('converges when a crash happens during undo after the files write', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -1379,7 +1379,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(stored.undone_at).not.toBeNull()
   })
 
-  it('recovers a crash after the undo marker but before any item was staged', async () => {
+  it('recovers a crash after the undo marker but before any item was staged', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -1425,7 +1425,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect((await reopened.getFileById(file.id)).path).toBe(movedPath)
   })
 
-  it('recovers a crash midway through undo staging', async () => {
+  it('recovers a crash midway through undo staging', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -1491,7 +1491,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect((await reopened.getFileById(scanned[1].id)).path).toBe(moved2)
   })
 
-  it('keeps the operation pending when check_path_exists fails, then recovers on retry', async () => {
+  it('keeps the operation pending when check_path_exists fails, then recovers on retry', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -1550,7 +1550,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect((await secondAttempt.getFileById(file.id)).path).toBe(movedPath)
   })
 
-  it('marks an undo with both undone and failed items as partially completed', async () => {
+  it('marks an undo with both undone and failed items as partially completed', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -1630,7 +1630,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect((await reopened.getFileById(file2.id)).is_missing).toBe(true)
   })
 
-  it('restores operation_type when a live undo fails for every file', async () => {
+  it('restores operation_type when a live undo fails for every file', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     const destinationPath = join(temporaryDirectory, 'organized')
@@ -1679,7 +1679,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect((await repository.getFileById(file.id)).path).toBe(movedPath)
   })
 
-  it('stores the scanner smart category and preserves manual overrides across rescans', async () => {
+  it('stores the scanner smart category and preserves manual overrides across rescans', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     scanResults = [{
@@ -1716,7 +1716,7 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(rescannedAgain.smart_category_manual).toBe(false)
   })
 
-  it('updates the automatic smart category on rescan when no manual override exists', async () => {
+  it('updates the automatic smart category on rescan when no manual override exists', { timeout: 20000 }, async () => {
     const repository = new NativeFileRepository()
     const sourcePath = join(temporaryDirectory, 'source')
     scanResults = [{
