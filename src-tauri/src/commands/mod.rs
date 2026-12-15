@@ -452,11 +452,12 @@ pub async fn scan_folder(
         return Err("Scan path is not a directory".to_string());
     }
 
+    let scan_app = app.clone();
     let report = tauri::async_runtime::spawn_blocking(move || {
         scan_directory(
             &path,
             Some(&|progress| {
-                let _ = app.emit("scan-progress", progress);
+                let _ = scan_app.emit("scan-progress", progress);
             }),
         )
     })

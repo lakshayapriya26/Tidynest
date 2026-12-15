@@ -32,6 +32,7 @@ pub struct ScanWarning {
     pub reason: String,
 }
 
+#[derive(Debug)]
 pub struct ScanReport {
     pub files: Vec<ScannedFile>,
     pub warnings: Vec<ScanWarning>,
