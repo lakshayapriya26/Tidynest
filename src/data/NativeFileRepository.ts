@@ -9,6 +9,7 @@ import type {
   OrganizationOperation,
   ProposedMove,
   ScanProgress,
+  ScanWarning,
   StorageStats,
   WatchedFolder,
 } from '../types'
@@ -800,20 +801,25 @@ export class NativeFileRepository implements FileRepository {
   async scanFolder(
     path: string,
     onProgress?: (progress: ScanProgress) => void,
+    onWarnings?: (warnings: ScanWarning[]) => void,
   ): Promise<FileRecord[]> {
     const folder = await this.addWatchedFolder(path)
     const { invoke } = await import('@tauri-apps/api/core')
     await invoke('restore_source_folder', { folderPath: path })
     const { listen } = await import('@tauri-apps/api/event')
-    const unlisten = await listen<ScanProgress>('scan-progress', event => {
+    const unlistenProgress = await listen<ScanProgress>('scan-progress', event => {
       onProgress?.(event.payload)
+    })
+    const unlistenWarnings = await listen<ScanWarning[]>('scan-warnings', event => {
+      onWarnings?.(event.payload)
     })
 
     let scanned: NativeScannedFile[]
     try {
       scanned = await invoke<NativeScannedFile[]>('scan_folder', { folderPath: path })
     } finally {
-      await unlisten()
+      await unlistenProgress()
+      await unlistenWarnings()
     }
 
     const database = await this.database()

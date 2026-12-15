@@ -10,6 +10,7 @@ import type {
   OrganizationMoveRequest,
   ProposedMove,
   ScanProgress,
+  ScanWarning,
 } from '../types';
 
 /**
@@ -157,6 +158,7 @@ export interface FileRepository {
   scanFolder?(
     path: string,
     onProgress?: (progress: ScanProgress) => void,
+    onWarnings?: (warnings: ScanWarning[]) => void,
   ): Promise<FileRecord[]>;
   
   /**

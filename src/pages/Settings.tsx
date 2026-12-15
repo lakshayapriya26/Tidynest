@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import packageMetadata from '../../package.json'
 import { fileRepository, isDesktopEnvironment } from '../data/repository'
-import type { Category, ScanProgress, WatchedFolder } from '../types'
+import type { Category, ScanProgress, ScanWarning, WatchedFolder } from '../types'
 import type { AppSettings, ThemePreference } from '../lib/appSettings'
 
 interface SettingsProps {
@@ -40,6 +40,7 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
   const [folderNotice, setFolderNotice] = useState('')
   const [scanningFolderId, setScanningFolderId] = useState<number | null>(null)
   const [scanProgress, setScanProgress] = useState<ScanProgress | null>(null)
+  const [scanWarnings, setScanWarnings] = useState<ScanWarning[]>([])
 
   useEffect(() => {
     Promise.all([fileRepository.getWatchedFolders(), fileRepository.getCategories()])
@@ -102,13 +103,26 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
     setFolderError('')
     setFolderNotice('')
     setScanProgress(null)
+    setScanWarnings([])
     setScanningFolderId(folder.id)
     try {
       if (!fileRepository.scanFolder) throw new Error('Native folder scanning is unavailable')
       updateSettings({ defaultWatchedFolderId: folder.id })
-      const files = await fileRepository.scanFolder(folder.path, setScanProgress)
+      let collectedWarnings: ScanWarning[] = []
+      const files = await fileRepository.scanFolder(
+        folder.path,
+        setScanProgress,
+        warnings => {
+          collectedWarnings = warnings
+          setScanWarnings(warnings)
+        },
+      )
       setFolders(await fileRepository.getWatchedFolders())
-      setFolderNotice(`Scanned ${files.length} file(s) in ${folderName(folder.path)}.`)
+      const skipped = collectedWarnings.length
+      setFolderNotice(
+        `Scanned ${files.length} file(s) in ${folderName(folder.path)}.` +
+        (skipped > 0 ? ` ${skipped} item(s) could not be accessed and were skipped.` : ''),
+      )
     } catch (error) {
       setFolderError(`Could not scan ${folderName(folder.path)}: ${String(error)}`)
     } finally {
@@ -203,6 +217,19 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
         {isDesktop && scanProgress && (
           <div className="rounded-lg border border-slate-700 bg-slate-900 p-3 text-sm text-gray-300" role="status">
             Scanning {scanProgress.files_scanned} of {scanProgress.total_files} file(s): {scanProgress.current_file || 'Preparing...'}
+          </div>
+        )}
+        {isDesktop && scanWarnings.length > 0 && (
+          <div className="rounded-lg border border-amber-700/60 bg-amber-950/30 p-3 text-sm text-amber-200" role="status">
+            <p className="font-medium">{scanWarnings.length} item(s) could not be accessed during the last scan:</p>
+            <ul className="mt-2 max-h-32 list-disc space-y-1 overflow-y-auto pl-5 text-amber-100/90">
+              {scanWarnings.slice(0, 20).map((warning, index) => (
+                <li key={index} className="break-all">
+                  {warning.path} — {warning.reason}
+                </li>
+              ))}
+              {scanWarnings.length > 20 && <li>…and {scanWarnings.length - 20} more</li>}
+            </ul>
           </div>
         )}
         {folderError && <p role="alert" className="text-sm text-red-300">{folderError}</p>}

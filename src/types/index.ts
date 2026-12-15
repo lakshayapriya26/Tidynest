@@ -71,6 +71,12 @@ export interface ScanProgress {
   total_files: number;
 }
 
+// A path the scanner could not read; reported instead of aborting the scan.
+export interface ScanWarning {
+  path: string;
+  reason: string;
+}
+
 // Filter options for file queries
 export interface FileFilters {
   search?: string;

@@ -443,7 +443,7 @@ pub async fn scan_folder(
         return Err("Scan path is not a directory".to_string());
     }
 
-    let files = tauri::async_runtime::spawn_blocking(move || {
+    let report = tauri::async_runtime::spawn_blocking(move || {
         scan_directory(
             &path,
             Some(&|progress| {
@@ -454,7 +454,11 @@ pub async fn scan_folder(
     .await
     .map_err(|error| format!("Scanner task failed: {error}"))??;
 
-    Ok(files)
+    if !report.warnings.is_empty() {
+        let _ = app.emit("scan-warnings", report.warnings);
+    }
+
+    Ok(report.files)
 }
 
 #[tauri::command]
