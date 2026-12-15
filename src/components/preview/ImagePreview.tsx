@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import type { FileRecord } from '../../types'
 
@@ -7,7 +8,22 @@ interface ImagePreviewProps {
 }
 
 export function ImagePreview({ file, zoom }: ImagePreviewProps) {
+  const [error, setError] = useState<string | null>(null)
   const fileUrl = convertFileSrc(file.path)
+
+  if (error) {
+    return (
+      <div className="flex-1 flex items-center justify-center bg-gray-100 dark:bg-gray-900 overflow-auto">
+        <div className="text-center p-8">
+          <div className="text-6xl mb-4">🖼️</div>
+          <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-2">
+            Unable to load image
+          </h3>
+          <p className="text-sm text-gray-500 dark:text-gray-400">{error}</p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex-1 flex items-center justify-center bg-gray-100 dark:bg-gray-900 overflow-auto">
@@ -16,9 +32,7 @@ export function ImagePreview({ file, zoom }: ImagePreviewProps) {
           src={fileUrl}
           alt={file.name}
           className="max-w-full max-h-full object-contain"
-          onError={(e) => {
-            e.currentTarget.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgZmlsbD0iI2YzZjRmNiIvPjx0ZXh0IHg9IjUwIiB5PSI1MCIgZm9udC1zaXplPSIxMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iIzZiNzI4MCI+SW1hZ2U8L3RleHQ+PC9zdmc+'
-          }}
+          onError={() => setError('The file could not be loaded. It may be unsupported, corrupted, or no longer accessible.')}
         />
       </div>
     </div>

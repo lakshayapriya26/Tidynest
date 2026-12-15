@@ -77,6 +77,13 @@ export interface ScanWarning {
   reason: string;
 }
 
+// Outcome of re-authorizing a persisted folder for previews and file access.
+export interface FolderRestoreResult {
+  path: string;
+  accessible: boolean;
+  error?: string;
+}
+
 // Filter options for file queries
 export interface FileFilters {
   search?: string;

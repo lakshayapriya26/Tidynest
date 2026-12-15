@@ -67,6 +67,7 @@ class MemorySqlDatabase {
 
   async select<T>(query: string, values: unknown[] = []): Promise<T> {
     if (query.includes('FROM categories')) return [] as T
+    if (query.includes('FROM watched_folders')) return [] as T
     if (query.includes('FROM settings')) {
       return [{
         value: JSON.stringify({ defaultWatchedFolderId: null, defaultDestination: '' }),

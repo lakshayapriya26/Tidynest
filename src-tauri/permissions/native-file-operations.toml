@@ -13,4 +13,5 @@ commands.allow = [
   "apply_safe_moves",
   "undo_safe_moves",
   "check_path_exists",
+  "authorize_folder_path",
 ]

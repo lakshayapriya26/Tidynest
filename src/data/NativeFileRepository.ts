@@ -5,6 +5,7 @@ import type {
   FileQueryOptions,
   FileRecord,
   FileSource,
+  FolderRestoreResult,
   OrganizationMoveRequest,
   OrganizationOperation,
   ProposedMove,
@@ -765,27 +766,61 @@ export class NativeFileRepository implements FileRepository {
   async restoreSelectedFolders(
     defaultFolderId: number | null,
     destinationPath: string,
-  ): Promise<void> {
+  ): Promise<FolderRestoreResult[]> {
     const database = await this.database()
     const { invoke } = await import('@tauri-apps/api/core')
-    const folders = defaultFolderId === null
-      ? []
-      : await database.select<WatchedFolder[]>(
-        'SELECT id, path, last_scanned_at FROM watched_folders WHERE id = $1 AND is_watched = 1',
-        [defaultFolderId],
-      )
+    const folders = await database.select<WatchedFolder[]>(
+      'SELECT id, path, last_scanned_at FROM watched_folders WHERE is_watched = 1 ORDER BY id',
+    )
 
-    if (folders[0]) {
-      await invoke('restore_source_folder', { folderPath: folders[0].path })
+    const results: FolderRestoreResult[] = []
+    const defaultFolder = folders.find(folder => folder.id === defaultFolderId) ?? null
+
+    // Re-authorize every watched folder so previews keep working after a
+    // restart. authorize_folder_path grants asset-protocol scope only; it
+    // does not touch the selected source/destination roots.
+    const seen = new Set<string>()
+    for (const folder of folders) {
+      const key = comparablePath(folder.path)
+      if (seen.has(key)) continue
+      seen.add(key)
+      if (defaultFolder && folder.id === defaultFolder.id) continue
+      try {
+        await invoke('authorize_folder_path', { folderPath: folder.path })
+        results.push({ path: folder.path, accessible: true })
+      } catch (error) {
+        results.push({ path: folder.path, accessible: false, error: String(error) })
+      }
+    }
+
+    // The operational source root stays the default folder; restoring it also
+    // grants its asset scope, so it is not authorized twice.
+    if (defaultFolder) {
+      try {
+        await invoke('restore_source_folder', { folderPath: defaultFolder.path })
+        results.push({ path: defaultFolder.path, accessible: true })
+      } catch (error) {
+        results.push({ path: defaultFolder.path, accessible: false, error: String(error) })
+        await invoke('clear_source_folder').catch(() => undefined)
+      }
     } else {
       await invoke('clear_source_folder')
     }
 
+    // The destination restores independently of source failures.
     if (destinationPath.trim()) {
-      await invoke('restore_destination_folder', { folderPath: destinationPath })
+      try {
+        await invoke('restore_destination_folder', { folderPath: destinationPath })
+        results.push({ path: destinationPath, accessible: true })
+      } catch (error) {
+        results.push({ path: destinationPath, accessible: false, error: String(error) })
+        await invoke('clear_destination_folder').catch(() => undefined)
+      }
     } else {
       await invoke('clear_destination_folder')
     }
+
+    return results
   }
 
   private async restorePersistedFolders(): Promise<void> {

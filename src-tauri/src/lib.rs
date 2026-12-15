@@ -3,8 +3,8 @@ mod scanner;
 mod commands;
 
 use commands::{
-  apply_safe_moves, check_path_exists, clear_destination_folder, clear_source_folder,
-  restore_destination_folder, preview_safe_moves,
+  apply_safe_moves, authorize_folder_path, check_path_exists, clear_destination_folder,
+  clear_source_folder, restore_destination_folder, preview_safe_moves,
   restore_source_folder, scan_folder, select_destination_folder, select_folder, undo_safe_moves,
   SelectedFolders,
 };
@@ -69,7 +69,8 @@ pub fn run() {
       preview_safe_moves,
       apply_safe_moves,
       undo_safe_moves,
-      check_path_exists
+      check_path_exists,
+      authorize_folder_path
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");

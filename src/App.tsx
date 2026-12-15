@@ -24,6 +24,7 @@ function App() {
   )
   const [settingsReady, setSettingsReady] = useState(!isDesktopEnvironment)
   const [startupError, setStartupError] = useState('')
+  const [inaccessibleFolders, setInaccessibleFolders] = useState<string[]>([])
 
   useEffect(() => {
     if (!isDesktopEnvironment || !fileRepository.getSetting) return
@@ -62,7 +63,12 @@ function App() {
     void fileRepository.restoreSelectedFolders(
       settings.defaultWatchedFolderId,
       settings.defaultDestination,
-    ).catch(error => {
+    ).then(results => {
+      const failed = results.filter(result => !result.accessible)
+      if (failed.length > 0) {
+        setInaccessibleFolders(failed.map(result => result.path))
+      }
+    }).catch(error => {
       setStartupError(`Could not restore the selected folders: ${String(error)}`)
     })
   }, [
@@ -129,6 +135,29 @@ function App() {
           {startupError && (
             <div role="alert" className="mb-4 rounded-lg border border-red-800 bg-red-950 p-3 text-red-300">
               {startupError}
+            </div>
+          )}
+          {inaccessibleFolders.length > 0 && (
+            <div role="status" className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-amber-700/60 bg-amber-950/40 p-3 text-sm text-amber-200">
+              <div>
+                <p className="font-medium">
+                  {inaccessibleFolders.length} folder(s) could not be accessed. Their files remain in the library, but previews and organization are unavailable until the folder is reachable again:
+                </p>
+                <ul className="mt-1 list-disc pl-5">
+                  {inaccessibleFolders.slice(0, 5).map(path => (
+                    <li key={path} className="break-all">{path}</li>
+                  ))}
+                  {inaccessibleFolders.length > 5 && <li>…and {inaccessibleFolders.length - 5} more</li>}
+                </ul>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInaccessibleFolders([])}
+                className="shrink-0 rounded px-2 py-1 text-amber-200 hover:bg-amber-800/40"
+                aria-label="Dismiss folder warning"
+              >
+                ✕
+              </button>
             </div>
           )}
           {renderPage()}

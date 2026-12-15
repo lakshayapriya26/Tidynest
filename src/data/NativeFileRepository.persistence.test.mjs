@@ -1738,4 +1738,111 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(rescanned.smart_category).toBe('Screenshots')
     expect(rescanned.smart_category_manual).toBe(false)
   })
+
+  it('restores authorization for every watched folder plus the destination', { timeout: 20000 }, async () => {
+    const repository = new NativeFileRepository()
+    const folderA = join(temporaryDirectory, 'folder-a')
+    const folderB = join(temporaryDirectory, 'folder-b')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    await repository.addWatchedFolder(folderA)
+    const folderBRecord = await repository.addWatchedFolder(folderB)
+
+    const calls = []
+    mocks.invoke.mockImplementation(async (command, payload) => {
+      calls.push({ command, payload })
+      return undefined
+    })
+
+    const results = await repository.restoreSelectedFolders(folderBRecord.id, destinationPath)
+
+    const authorized = calls
+      .filter(call => call.command === 'authorize_folder_path')
+      .map(call => call.payload.folderPath)
+    // The default folder is restored via restore_source_folder instead, so it
+    // is not authorized twice.
+    expect(authorized).toEqual([folderA])
+    expect(calls.filter(call => call.command === 'restore_source_folder')).toHaveLength(1)
+    expect(calls.find(call => call.command === 'restore_source_folder')?.payload.folderPath)
+      .toBe(folderB)
+    expect(calls.filter(call => call.command === 'restore_destination_folder')).toHaveLength(1)
+
+    expect(results).toHaveLength(3)
+    expect(results.every(result => result.accessible)).toBe(true)
+    expect(results.map(result => result.path)).toEqual([folderA, folderB, destinationPath])
+  })
+
+  it('keeps restoring other folders when one watched folder is inaccessible', { timeout: 20000 }, async () => {
+    const repository = new NativeFileRepository()
+    const folderA = join(temporaryDirectory, 'folder-a')
+    const folderB = join(temporaryDirectory, 'folder-b')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    await repository.addWatchedFolder(folderA)
+    const folderBRecord = await repository.addWatchedFolder(folderB)
+
+    mocks.invoke.mockImplementation(async (command, payload) => {
+      if (command === 'authorize_folder_path' && payload.folderPath === folderA) {
+        throw new Error('Access is denied')
+      }
+      return undefined
+    })
+
+    const results = await repository.restoreSelectedFolders(folderBRecord.id, destinationPath)
+
+    const byPath = new Map(results.map(result => [result.path, result]))
+    expect(byPath.get(folderA)?.accessible).toBe(false)
+    expect(byPath.get(folderA)?.error).toContain('Access is denied')
+    expect(byPath.get(folderB)?.accessible).toBe(true)
+    expect(byPath.get(destinationPath)?.accessible).toBe(true)
+  })
+
+  it('still restores the destination when the default source folder is inaccessible', { timeout: 20000 }, async () => {
+    const repository = new NativeFileRepository()
+    const folderA = join(temporaryDirectory, 'folder-a')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const folderARecord = await repository.addWatchedFolder(folderA)
+
+    const commands = []
+    mocks.invoke.mockImplementation(async (command, payload) => {
+      commands.push(command)
+      if (command === 'restore_source_folder') {
+        throw new Error('Selected source folder is inaccessible')
+      }
+      return undefined
+    })
+
+    const results = await repository.restoreSelectedFolders(folderARecord.id, destinationPath)
+
+    // Source failure is isolated: destination restoration is still attempted.
+    expect(commands).toContain('restore_destination_folder')
+    expect(commands).toContain('clear_source_folder')
+    const byPath = new Map(results.map(result => [result.path, result]))
+    expect(byPath.get(folderA)?.accessible).toBe(false)
+    expect(byPath.get(destinationPath)?.accessible).toBe(true)
+  })
+
+  it('authorizes all watched folders when no default folder is set', { timeout: 20000 }, async () => {
+    const repository = new NativeFileRepository()
+    const folderA = join(temporaryDirectory, 'folder-a')
+    const folderB = join(temporaryDirectory, 'folder-b')
+    await repository.addWatchedFolder(folderA)
+    await repository.addWatchedFolder(folderB)
+
+    const calls = []
+    mocks.invoke.mockImplementation(async (command, payload) => {
+      calls.push({ command, payload })
+      return undefined
+    })
+
+    const results = await repository.restoreSelectedFolders(null, '')
+
+    const authorized = calls
+      .filter(call => call.command === 'authorize_folder_path')
+      .map(call => call.payload.folderPath)
+    expect(authorized.sort()).toEqual([folderA, folderB].sort())
+    expect(calls.filter(call => call.command === 'restore_source_folder')).toHaveLength(0)
+    expect(calls.filter(call => call.command === 'clear_source_folder')).toHaveLength(1)
+    expect(calls.filter(call => call.command === 'clear_destination_folder')).toHaveLength(1)
+    expect(results).toHaveLength(2)
+    expect(results.every(result => result.accessible)).toBe(true)
+  })
 })

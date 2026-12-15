@@ -424,6 +424,15 @@ pub fn clear_source_folder(selected_folders: State<'_, SelectedFolders>) -> Resu
     selected_folders.clear_source()
 }
 
+/// Grant asset-protocol access to a folder without changing the selected
+/// source/destination roots. Used to re-authorize every watched folder on
+/// startup so previews keep working after a restart.
+#[tauri::command]
+pub fn authorize_folder_path(app: AppHandle, folder_path: String) -> Result<String, String> {
+    let canonical = authorize_folder(&app, Path::new(&folder_path), "folder")?;
+    Ok(canonical.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 pub fn clear_destination_folder(
     selected_folders: State<'_, SelectedFolders>,

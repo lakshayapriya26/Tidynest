@@ -42,6 +42,22 @@ export function PreviewPanel({ file, category, onClose, onToggleFavorite }: Prev
   const fileType = getFileType()
 
   const renderPreview = () => {
+    if (file.is_missing) {
+      return (
+        <div className="flex-1 flex items-center justify-center bg-slate-900">
+          <div className="text-center p-8">
+            <div className="text-6xl mb-4">⚠️</div>
+            <h3 className="text-xl font-semibold text-gray-50 mb-2">
+              File Unavailable
+            </h3>
+            <p className="text-gray-400">
+              This file is missing or no longer available.
+            </p>
+          </div>
+        </div>
+      )
+    }
+
     // In demo mode, we can't actually load files from the filesystem
     // In desktop mode with Tauri, we would use the asset protocol
     if (!isTauriEnvironment) {

@@ -6,6 +6,7 @@ import type {
   StorageStats,
   DashboardStats,
   FileQueryOptions,
+  FolderRestoreResult,
   OrganizationOperation,
   OrganizationMoveRequest,
   ProposedMove,
@@ -172,7 +173,7 @@ export interface FileRepository {
   restoreSelectedFolders?(
     defaultFolderId: number | null,
     destinationPath: string,
-  ): Promise<void>;
+  ): Promise<FolderRestoreResult[]>;
   getSetting?(key: string): Promise<string | null>;
   setSetting?(key: string, value: string): Promise<void>;
 }
