@@ -12,4 +12,5 @@ commands.allow = [
   "preview_safe_moves",
   "apply_safe_moves",
   "undo_safe_moves",
+  "check_path_exists",
 ]
