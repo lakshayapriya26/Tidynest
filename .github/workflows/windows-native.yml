@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  id-token: write
 
 jobs:
   windows:
@@ -44,8 +46,130 @@ jobs:
       - name: Run Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
+      # Unsigned path: regular CI builds stay unsigned so PRs and dev builds
+      # never wait on a manual SignPath approval.
       - name: Build Tauri Windows app
+        if: vars.SIGNPATH_ENABLED != 'true' || github.event_name == 'pull_request'
         run: npm run tauri:build
+
+      # Signed path (SignPath Foundation, free for OSS): the app binary is
+      # signed first so the signature is embedded inside the MSI/NSIS
+      # installers, then the installers themselves are signed. Each request
+      # requires a manual approval in the SignPath dashboard.
+      - name: Build app binary without bundles
+        if: vars.SIGNPATH_ENABLED == 'true' && github.event_name != 'pull_request'
+        run: npx tauri build --no-bundle
+
+      - name: Stage unsigned app binary
+        if: vars.SIGNPATH_ENABLED == 'true' && github.event_name != 'pull_request'
+        id: stage-binary
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path signpath-bin -Force | Out-Null
+          Copy-Item src-tauri/target/release/*.exe signpath-bin/
+          Get-ChildItem signpath-bin
+
+      - name: Upload unsigned binary artifact
+        if: vars.SIGNPATH_ENABLED == 'true' && github.event_name != 'pull_request'
+        id: upload-binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: tidynest-app-binary-unsigned
+          path: signpath-bin/
+          if-no-files-found: error
+
+      - name: Submit app binary signing request
+        if: vars.SIGNPATH_ENABLED == 'true' && github.event_name != 'pull_request'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_BINARY_CONFIG_SLUG }}
+          github-artifact-id: ${{ steps.upload-binary.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signed-bin
+
+      - name: Restore signed app binary
+        if: vars.SIGNPATH_ENABLED == 'true' && github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          $signed = Get-ChildItem signed-bin -Recurse -Filter *.exe | Select-Object -First 1
+          if (-not $signed) { throw "Signed app binary was not returned by SignPath" }
+          Copy-Item $signed.FullName src-tauri/target/release/ -Force
+          Write-Host "Restored signed binary: $($signed.Name)"
+
+      - name: Bundle installers around signed binary
+        if: vars.SIGNPATH_ENABLED == 'true' && github.event_name != 'pull_request'
+        run: npx tauri bundle
+
+      - name: Stage unsigned installers
+        if: vars.SIGNPATH_ENABLED == 'true' && github.event_name != 'pull_request'
+        id: stage-installers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path signpath-installer -Force | Out-Null
+          Copy-Item src-tauri/target/release/bundle/msi/*.msi signpath-installer/
+          Copy-Item src-tauri/target/release/bundle/nsis/*.exe signpath-installer/
+          Get-ChildItem signpath-installer
+
+      - name: Upload unsigned installers artifact
+        if: vars.SIGNPATH_ENABLED == 'true' && github.event_name != 'pull_request'
+        id: upload-installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: tidynest-installers-unsigned
+          path: signpath-installer/
+          if-no-files-found: error
+
+      - name: Submit installer signing request
+        if: vars.SIGNPATH_ENABLED == 'true' && github.event_name != 'pull_request'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_CONFIG_SLUG }}
+          github-artifact-id: ${{ steps.upload-installers.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signed-installer
+
+      - name: Restore signed installers
+        if: vars.SIGNPATH_ENABLED == 'true' && github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          $signed = Get-ChildItem signed-installer -Recurse -Include *.msi,*.exe
+          if (-not $signed) { throw "Signed installers were not returned by SignPath" }
+          foreach ($file in $signed) {
+            if ($file.Extension -eq '.msi') {
+              Copy-Item $file.FullName src-tauri/target/release/bundle/msi/ -Force
+            } else {
+              Copy-Item $file.FullName src-tauri/target/release/bundle/nsis/ -Force
+            }
+          }
+          Get-ChildItem src-tauri/target/release/bundle -Recurse -Include *.msi,*.exe |
+            Select-Object FullName, Length
+
+      # Hard gate: a "signed" build must never ship unsigned artifacts.
+      - name: Verify Authenticode signatures
+        if: vars.SIGNPATH_ENABLED == 'true' && github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          $targets = @()
+          $targets += Get-ChildItem src-tauri/target/release -Filter *.exe -File
+          $targets += Get-ChildItem src-tauri/target/release/bundle -Recurse -Include *.msi,*.exe -File
+          if (-not $targets) { throw "No Windows binaries found to verify" }
+          foreach ($file in $targets) {
+            $sig = Get-AuthenticodeSignature $file.FullName
+            Write-Host "$($file.Name): Status=$($sig.Status) Signer=$($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') {
+              throw "Invalid or missing signature on $($file.FullName): $($sig.Status) $($sig.StatusMessage)"
+            }
+          }
 
       - name: Upload Windows bundles
         uses: actions/upload-artifact@v4
