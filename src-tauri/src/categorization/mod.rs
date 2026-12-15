@@ -363,7 +363,9 @@ mod tests {
         assert_eq!(get_smart_category("mp4", "obs recording 2024"), Some("Screen Recordings"));
         assert_eq!(get_smart_category("mp4", "highlight reel edit"), Some("Editing Clips"));
         assert_eq!(get_smart_category("mp4", "final render export"), Some("Exports"));
-        assert_eq!(get_smart_category("mkv", "random clip"), Some("Unknown Source"));
+        // "clip" is an intended Editing Clips signal, so an unlabeled example
+        // must use a filename with no recognized tokens at all.
+        assert_eq!(get_smart_category("mkv", "random video"), Some("Unknown Source"));
     }
 
     #[test]
