@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Star } from 'lucide-react'
 import { fileRepository } from '../data/repository'
+import { EmptyState } from '../components/ui/EmptyState'
 import { FilterBar } from '../components/library/FilterBar'
 import { FileCard } from '../components/library/FileCard'
 import { FileList } from '../components/library/FileList'
@@ -92,15 +94,15 @@ export function Favorites() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <p className="text-gray-400">Loading favorites...</p>
+      <div className="flex h-full items-center justify-center">
+        <p className="text-muted">Loading favorites...</p>
       </div>
     )
   }
 
   if (error) {
     return (
-      <div className="bg-red-900/30 text-red-400 p-4 rounded-lg mb-6">
+      <div className="mb-6 rounded-xl border border-danger/30 bg-danger-bg p-4 text-danger">
         {error}
       </div>
     )
@@ -123,13 +125,11 @@ export function Favorites() {
       />
 
       {files.length === 0 ? (
-        <div className="bg-slate-875 rounded-lg shadow-sm border border-slate-700 p-12 text-center">
-          <div className="text-6xl mb-4">⭐</div>
-          <p className="text-gray-400 mb-2">No favorites yet</p>
-          <p className="text-sm text-gray-500">
-            Star files in the Library to add them to your favorites
-          </p>
-        </div>
+        <EmptyState
+          icon={Star}
+          title="No favorites yet"
+          hint="Star files in the Library to add them to your favorites"
+        />
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
           {files.map((file) => {
@@ -156,7 +156,7 @@ export function Favorites() {
         />
       )}
 
-      <div className="text-sm text-gray-400">
+      <div className="text-sm text-muted">
         {files.length} favorite{files.length !== 1 ? 's' : ''}
       </div>
 

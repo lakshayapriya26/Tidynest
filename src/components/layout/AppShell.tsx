@@ -19,32 +19,29 @@ export function AppShell({ children, currentPage, onPageChange }: AppShellProps)
         : currentPage.charAt(0).toUpperCase() + currentPage.slice(1)
 
   return (
-    <div className="min-h-screen bg-slate-900 dark:bg-slate-900">
+    <div className="min-h-screen bg-page">
       <div className="flex h-screen">
         {/* Sidebar */}
         <Sidebar currentPage={currentPage} onPageChange={onPageChange} />
 
         {/* Main Content */}
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div className="flex flex-1 flex-col overflow-hidden">
           {/* Top Bar */}
-          <header className="bg-slate-875 border-b border-slate-700 px-6 py-4">
+          <header className="border-b border-line bg-surface/80 px-6 py-4 backdrop-blur-sm">
             <div className="flex items-center justify-between">
               <div>
-                <h1 className="text-2xl font-bold text-gray-50">
+                <h1 className="text-2xl font-bold text-ink">
                   {pageTitle}
                 </h1>
                 {!isTauriEnvironment && (
                   <div className="mt-1 flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center rounded-full bg-amber-900/30 px-2 py-0.5 text-xs font-medium text-amber-400">
-                      <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-amber-500"></span>
-                      DEMO DATA — real files are not moved
+                    <span className="inline-flex items-center rounded-full bg-warn-bg px-2.5 py-0.5 text-xs font-medium text-warn">
+                      <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-warn"></span>
+                      DEMO MODE — real files are not moved
                     </span>
                   </div>
                 )}
               </div>
-              <span className="text-right text-xs text-gray-500">
-                Native commands are implemented; desktop runtime testing is pending
-              </span>
             </div>
           </header>
 

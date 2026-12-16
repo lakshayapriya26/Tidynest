@@ -7,36 +7,35 @@ interface LargestFilesListProps {
 
 export function LargestFilesList({ files }: LargestFilesListProps) {
   return (
-    <div className="largest-files-list bg-slate-875 rounded-lg shadow-sm border border-slate-700 p-6">
-      <h3 className="text-lg font-semibold text-gray-50 mb-4">
+    <div className="largest-files-list rounded-2xl border border-line bg-surface p-6 shadow-card">
+      <h3 className="mb-4 text-lg font-semibold text-ink">
         Largest Files
       </h3>
-      
+
       {files.length === 0 ? (
-        <p className="text-gray-400 text-sm">No files</p>
+        <p className="text-sm text-muted">No files</p>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-1">
           {files.map((file, index) => (
             <div
               key={file.id}
-              className="flex items-center justify-between py-2 px-3 rounded-lg hover:bg-slate-850 transition-colors"
+              className="flex items-center justify-between rounded-xl px-3 py-2 transition-colors hover:bg-sage-light/40"
             >
-              <div className="flex items-center gap-3 flex-1 min-w-0">
-                <span className="w-8 rounded bg-[#500724] px-1 text-center text-sm font-bold">
-                  <span className="text-[#FBCFE8]">#</span>
-                  <span className="text-[#F9A8D4]">{index + 1}</span>
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <span className="w-8 rounded-lg bg-blush px-1 text-center text-sm font-bold text-[#96655C]">
+                  #{index + 1}
                 </span>
-                <div className="flex-1 min-w-0">
-                  <p className="largest-file-name truncate text-sm font-medium text-[#F8FAFC]">
+                <div className="min-w-0 flex-1">
+                  <p className="largest-file-name truncate text-sm font-medium text-ink">
                     {file.name}
                   </p>
-                  <p className="largest-file-detail text-xs text-[#CBD5E1]">
+                  <p className="largest-file-detail text-xs text-muted">
                     {file.extension || 'unknown'}
                   </p>
                 </div>
               </div>
-              <div className="text-right ml-4">
-                <p className="rounded bg-[#500724] px-2 py-1 text-sm font-medium text-[#F9A8D4]">
+              <div className="ml-4 text-right">
+                <p className="rounded-lg bg-beige px-2 py-1 text-sm font-medium text-[#8A6D3B]">
                   {formatBytes(file.size_bytes)}
                 </p>
               </div>

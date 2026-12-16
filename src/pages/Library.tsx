@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { FolderSearch } from 'lucide-react'
 import { fileRepository } from '../data/repository'
+import { EmptyState } from '../components/ui/EmptyState'
 import { FilterBar } from '../components/library/FilterBar'
 import { FileCard } from '../components/library/FileCard'
 import { FileList } from '../components/library/FileList'
@@ -96,15 +98,15 @@ export function Library({ categoryId }: { categoryId?: number }) {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <p className="text-gray-400">Loading files...</p>
+      <div className="flex h-full items-center justify-center">
+        <p className="text-muted">Loading files...</p>
       </div>
     )
   }
 
   if (error) {
     return (
-      <div className="bg-red-900/30 text-red-400 p-4 rounded-lg mb-6">
+      <div className="mb-6 rounded-xl border border-danger/30 bg-danger-bg p-4 text-danger">
         {error}
       </div>
     )
@@ -127,11 +129,11 @@ export function Library({ categoryId }: { categoryId?: number }) {
       />
 
       {files.length === 0 ? (
-        <div className="bg-slate-875 rounded-lg shadow-sm border border-slate-700 p-12 text-center">
-          <p className="text-gray-400">
-            {searchQuery || selectedCategory ? 'No files match your filters' : 'No files available'}
-          </p>
-        </div>
+        <EmptyState
+          icon={FolderSearch}
+          title={searchQuery || selectedCategory ? 'No files match your filters' : 'No files available'}
+          hint={searchQuery || selectedCategory ? 'Try a different search or category' : undefined}
+        />
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
           {files.map((file) => {
@@ -158,7 +160,7 @@ export function Library({ categoryId }: { categoryId?: number }) {
         />
       )}
 
-      <div className="text-sm text-gray-400">
+      <div className="text-sm text-muted">
         Showing {files.length} file{files.length !== 1 ? 's' : ''}
       </div>
 

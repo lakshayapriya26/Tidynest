@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ImageOff } from 'lucide-react'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import type { FileRecord } from '../../types'
 
@@ -13,25 +14,27 @@ export function ImagePreview({ file, zoom }: ImagePreviewProps) {
 
   if (error) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-gray-100 dark:bg-gray-900 overflow-auto">
-        <div className="text-center p-8">
-          <div className="text-6xl mb-4">🖼️</div>
-          <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-2">
+      <div className="flex flex-1 items-center justify-center overflow-auto bg-page">
+        <div className="p-8 text-center">
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-blush/70 text-[#96655C]">
+            <ImageOff size={30} strokeWidth={1.6} aria-hidden="true" />
+          </div>
+          <h3 className="mb-2 text-lg font-semibold text-ink">
             Unable to load image
           </h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400">{error}</p>
+          <p className="text-sm text-muted">{error}</p>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="flex-1 flex items-center justify-center bg-gray-100 dark:bg-gray-900 overflow-auto">
+    <div className="flex flex-1 items-center justify-center overflow-auto bg-page">
       <div className="relative" style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'center' }}>
         <img
           src={fileUrl}
           alt={file.name}
-          className="max-w-full max-h-full object-contain"
+          className="max-h-full max-w-full object-contain"
           onError={() => setError('The file could not be loaded. It may be unsupported, corrupted, or no longer accessible.')}
         />
       </div>

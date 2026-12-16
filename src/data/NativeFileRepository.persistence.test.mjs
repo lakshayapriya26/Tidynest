@@ -1845,4 +1845,34 @@ describe('NativeFileRepository SQLite persistence', () => {
     expect(results).toHaveLength(2)
     expect(results.every(result => result.accessible)).toBe(true)
   })
+
+  it('treats LIKE wildcards in search input as literal characters', { timeout: 20000 }, async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const scannedFile = name => ({
+      path: join(sourcePath, name),
+      name,
+      extension: 'txt',
+      size_bytes: 10,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    })
+    scanResults = [
+      scannedFile('100%.txt'),
+      scannedFile('100x.txt'),
+      scannedFile('a_b.txt'),
+      scannedFile('plain.txt'),
+    ]
+    await repository.scanFolder(sourcePath)
+
+    const percentMatches = await repository.getFiles({ filters: { search: '100%' } })
+    expect(percentMatches.map(file => file.name)).toEqual(['100%.txt'])
+
+    const underscoreMatches = await repository.getFiles({ filters: { search: '_' } })
+    expect(underscoreMatches.map(file => file.name)).toEqual(['a_b.txt'])
+
+    const ordinaryMatches = await repository.getFiles({ filters: { search: 'PLAIN' } })
+    expect(ordinaryMatches.map(file => file.name)).toEqual(['plain.txt'])
+  })
 })

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Music } from 'lucide-react'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import type { FileRecord } from '../../types'
 
@@ -12,26 +13,30 @@ export function AudioPreview({ file }: AudioPreviewProps) {
 
   if (error) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center bg-gray-100 dark:bg-gray-900 p-8">
-        <div className="text-6xl mb-4">🎵</div>
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-2">
+      <div className="flex flex-1 flex-col items-center justify-center bg-page p-8">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-blush/70 text-[#96655C]">
+          <Music size={30} strokeWidth={1.6} aria-hidden="true" />
+        </div>
+        <h3 className="mb-2 text-lg font-semibold text-ink">
           Unable to load audio
         </h3>
-        <p className="text-sm text-gray-500 dark:text-gray-400">{error}</p>
+        <p className="text-sm text-muted">{error}</p>
       </div>
     )
   }
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center bg-gray-100 dark:bg-gray-900 p-8">
-      <div className="text-6xl mb-6">🎵</div>
-      <h3 className="text-xl font-semibold text-gray-800 dark:text-gray-200 mb-2">
+    <div className="flex flex-1 flex-col items-center justify-center bg-page p-8">
+      <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-sage-light/60 text-sage-deep">
+        <Music size={30} strokeWidth={1.6} aria-hidden="true" />
+      </div>
+      <h3 className="mb-2 text-xl font-semibold text-ink">
         {file.name}
       </h3>
       <audio
         src={fileUrl}
         controls
-        className="w-full max-w-md mt-4"
+        className="mt-4 w-full max-w-md"
         preload="metadata"
         onError={() => setError('The file could not be loaded. It may be unsupported, corrupted, or no longer accessible.')}
       >

@@ -442,8 +442,9 @@ export class NativeFileRepository implements FileRepository {
 
     const filters = options?.filters
     if (filters?.search) {
-      const placeholder = addValue(`%${filters.search}%`)
-      where.push(`name LIKE ${placeholder} COLLATE NOCASE`)
+      const escapedSearch = filters.search.replace(/[!%_]/g, character => `!${character}`)
+      const placeholder = addValue(`%${escapedSearch}%`)
+      where.push(`name LIKE ${placeholder} ESCAPE '!' COLLATE NOCASE`)
     }
     if (filters?.category_id !== undefined) {
       where.push(`category_id = ${addValue(filters.category_id)}`)

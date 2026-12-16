@@ -1,4 +1,6 @@
 import { formatBytes, formatDate } from '../../lib/utils'
+import { FileTypeIcon } from '../ui/FileTypeIcon'
+import { FavoriteButton } from '../ui/FavoriteButton'
 import type { FileRecord, Category } from '../../types'
 
 interface FileListProps {
@@ -11,23 +13,23 @@ interface FileListProps {
 
 export function FileList({ files, categories, isFavorite, onToggleFavorite, onOpenPreview }: FileListProps) {
   return (
-    <div className="bg-slate-875 rounded-lg shadow-sm border border-slate-700 overflow-hidden">
+    <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card">
       <table className="w-full">
         <thead>
-          <tr className="border-b border-slate-700 bg-slate-850">
-            <th className="text-left py-3 px-4 text-sm font-medium text-gray-400">
+          <tr className="border-b border-line bg-page">
+            <th className="px-4 py-3 text-left text-sm font-medium text-muted">
               Name
             </th>
-            <th className="text-left py-3 px-4 text-sm font-medium text-gray-400">
+            <th className="px-4 py-3 text-left text-sm font-medium text-muted">
               Category
             </th>
-            <th className="text-left py-3 px-4 text-sm font-medium text-gray-400">
+            <th className="px-4 py-3 text-left text-sm font-medium text-muted">
               Size
             </th>
-            <th className="text-left py-3 px-4 text-sm font-medium text-gray-400">
+            <th className="px-4 py-3 text-left text-sm font-medium text-muted">
               Modified
             </th>
-            <th className="text-center py-3 px-4 text-sm font-medium text-gray-400">
+            <th className="px-4 py-3 text-center text-sm font-medium text-muted">
               Favorite
             </th>
           </tr>
@@ -38,47 +40,43 @@ export function FileList({ files, categories, isFavorite, onToggleFavorite, onOp
             return (
               <tr
                 key={file.id}
-                className="border-b border-slate-700 hover:bg-slate-850 transition-colors cursor-pointer"
+                className="cursor-pointer border-b border-line transition-colors last:border-0 hover:bg-sage-light/40"
                 onClick={() => onOpenPreview(file)}
               >
-                <td className="py-3 px-4">
+                <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
-                    <span className="text-xl">📄</span>
+                    <FileTypeIcon extension={file.extension} size="sm" />
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-gray-300 truncate" title={file.name}>
+                      <p className="truncate text-sm font-medium text-ink" title={file.name}>
                         {file.name}
                       </p>
-                      <p className="text-xs text-gray-500">
+                      <p className="text-xs text-muted">
                         {file.extension || 'unknown'}
                       </p>
                     </div>
                   </div>
                 </td>
-                <td className="py-3 px-4">
-                  <span className="text-sm text-gray-400">
+                <td className="px-4 py-3">
+                  <span className="inline-block max-w-[140px] truncate rounded-full bg-sage-light px-2 py-0.5 align-middle text-xs text-sage-deep">
                     {category?.name || 'Unknown'}
                   </span>
                 </td>
-                <td className="py-3 px-4">
-                  <span className="text-sm text-gray-400">
+                <td className="px-4 py-3">
+                  <span className="text-sm text-muted">
                     {formatBytes(file.size_bytes)}
                   </span>
                 </td>
-                <td className="py-3 px-4">
-                  <span className="text-sm text-gray-400">
+                <td className="px-4 py-3">
+                  <span className="text-sm text-muted">
                     {formatDate(file.modified_at)}
                   </span>
                 </td>
-                <td className="py-3 px-4 text-center">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onToggleFavorite(file.id)
-                    }}
-                    className="text-lg hover:scale-110 transition-transform"
-                  >
-                    {isFavorite(file.id) ? '⭐' : '☆'}
-                  </button>
+                <td className="px-4 py-3 text-center">
+                  <FavoriteButton
+                    isFavorite={isFavorite(file.id)}
+                    onToggle={() => onToggleFavorite(file.id)}
+                    className="mx-auto"
+                  />
                 </td>
               </tr>
             )
@@ -88,7 +86,7 @@ export function FileList({ files, categories, isFavorite, onToggleFavorite, onOp
 
       {files.length === 0 && (
         <div className="py-12 text-center">
-          <p className="text-gray-400">No files found</p>
+          <p className="text-muted">No files found</p>
         </div>
       )}
     </div>

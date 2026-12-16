@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
+import { Globe, HelpCircle, Pin, ArrowLeft } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { fileRepository } from '../data/repository'
 import { formatBytes } from '../lib/utils'
 import type { FileRecord, FileSource } from '../types'
 
 interface SourceCollection {
   name: string
-  icon: string
+  icon: LucideIcon
   count: number
   storage: number
   filter: string | null
@@ -49,7 +51,7 @@ export function Sources() {
     if (pinterestFiles.length > 0) {
       collections.push({
         name: 'Pinterest',
-        icon: '📌',
+        icon: Pin,
         count: pinterestFiles.length,
         storage: pinterestFiles.reduce((sum, f) => sum + f.size_bytes, 0),
         filter: 'pinterest.com',
@@ -64,7 +66,7 @@ export function Sources() {
     if (chromeFiles.length > 0) {
       collections.push({
         name: 'Chrome Downloads',
-        icon: '🌐',
+        icon: Globe,
         count: chromeFiles.length,
         storage: chromeFiles.reduce((sum, f) => sum + f.size_bytes, 0),
         filter: 'Chrome',
@@ -79,7 +81,7 @@ export function Sources() {
     if (otherWebsiteFiles.length > 0) {
       collections.push({
         name: 'Other Websites',
-        icon: '🌍',
+        icon: Globe,
         count: otherWebsiteFiles.length,
         storage: otherWebsiteFiles.reduce((sum, f) => sum + f.size_bytes, 0),
         filter: 'other-websites',
@@ -94,7 +96,7 @@ export function Sources() {
     if (unknownFiles.length > 0) {
       collections.push({
         name: 'Unknown Sources',
-        icon: '❓',
+        icon: HelpCircle,
         count: unknownFiles.length,
         storage: unknownFiles.reduce((sum, f) => sum + f.size_bytes, 0),
         filter: 'unknown',
@@ -128,15 +130,15 @@ export function Sources() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <p className="text-gray-400">Loading sources...</p>
+      <div className="flex h-full items-center justify-center">
+        <p className="text-muted">Loading sources...</p>
       </div>
     )
   }
 
   if (error) {
     return (
-      <div className="bg-red-900/30 text-red-400 p-4 rounded-lg">
+      <div className="rounded-xl border border-danger/30 bg-danger-bg p-4 text-danger">
         {error}
       </div>
     )
@@ -151,14 +153,14 @@ export function Sources() {
           {/* Back button */}
           <button
             onClick={() => handleSourceClick(null)}
-            className="px-4 py-2 bg-slate-875 hover:bg-slate-850 text-gray-300 rounded-lg text-sm font-medium transition-colors border border-slate-700"
+            className="rounded-xl border border-line bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-sage-light/50"
           >
-            ← Back to Collections
+            <ArrowLeft size={16} className="mr-1 inline-block align-[-2px]" aria-hidden="true" /> Back to Collections
           </button>
 
           {/* Filtered files */}
-          <div className="bg-slate-875 rounded-lg shadow-sm border border-slate-700 p-6">
-            <h3 className="text-lg font-semibold text-gray-50 mb-4">
+          <div className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+            <h3 className="mb-4 text-lg font-semibold text-ink">
               {selectedSource === 'pinterest.com' ? 'Pinterest' : 
                selectedSource === 'Chrome' ? 'Chrome Downloads' :
                selectedSource === 'unknown' ? 'Unknown Sources' : 'Files'}
@@ -169,14 +171,14 @@ export function Sources() {
                 return (
                   <div
                     key={file.id}
-                    className="flex items-center justify-between py-3 px-4 rounded-lg hover:bg-slate-850 transition-colors border border-slate-700"
+                    className="flex items-center justify-between rounded-xl border border-line px-4 py-3 transition-colors hover:bg-sage-light/40"
                   >
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-300 truncate">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-ink">
                         {file.name}
                       </p>
-                      <div className="flex items-center gap-4 mt-1">
-                        <span className="text-xs text-gray-500">
+                      <div className="mt-1 flex items-center gap-4">
+                        <span className="text-xs text-muted">
                           {source?.website || source?.browser || 'Unknown'}
                         </span>
                         {source?.page_url && (
@@ -184,7 +186,7 @@ export function Sources() {
                             href={source.page_url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-xs text-lavender-400 hover:underline"
+                            className="text-xs text-sage-deep hover:underline"
                             onClick={(e) => e.stopPropagation()}
                           >
                             View Source
@@ -192,8 +194,8 @@ export function Sources() {
                         )}
                       </div>
                     </div>
-                    <div className="text-right ml-4">
-                      <p className="text-sm text-gray-400">
+                    <div className="ml-4 text-right">
+                      <p className="text-sm text-muted">
                         {formatBytes(file.size_bytes)}
                       </p>
                     </div>
@@ -202,7 +204,7 @@ export function Sources() {
               })}
             </div>
             {files.length === 0 && (
-              <p className="text-gray-400 text-center py-8">No files in this collection</p>
+              <p className="py-8 text-center text-muted">No files in this collection</p>
             )}
           </div>
         </>
@@ -214,22 +216,24 @@ export function Sources() {
               <div
                 key={collection.name}
                 onClick={() => handleSourceClick(collection.filter)}
-                className="bg-slate-875 rounded-lg shadow-sm border border-slate-700 p-6 hover:shadow-md hover:border-lavender-400/50 transition-all cursor-pointer"
+                className="cursor-pointer rounded-2xl border border-line bg-surface p-6 shadow-card transition-all hover:-translate-y-0.5 hover:border-sage hover:shadow-lift"
               >
-                <div className="flex items-center gap-3 mb-4">
-                  <span className="text-3xl">{collection.icon}</span>
-                  <h3 className="text-lg font-semibold text-gray-50">
+                <div className="mb-4 flex items-center gap-3">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-sage-light text-sage-deep">
+                    <collection.icon size={22} strokeWidth={1.8} aria-hidden="true" />
+                  </span>
+                  <h3 className="text-lg font-semibold text-ink">
                     {collection.name}
                   </h3>
                 </div>
                 <div className="space-y-2">
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-400">Files</span>
-                    <span className="text-gray-300 font-medium">{collection.count}</span>
+                    <span className="text-muted">Files</span>
+                    <span className="font-medium text-ink">{collection.count}</span>
                   </div>
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-400">Storage</span>
-                    <span className="text-gray-300 font-medium">
+                    <span className="text-muted">Storage</span>
+                    <span className="font-medium text-ink">
                       {formatBytes(collection.storage)}
                     </span>
                   </div>
@@ -239,24 +243,24 @@ export function Sources() {
           </div>
 
           {/* All Sources Table */}
-          <div className="bg-slate-875 rounded-lg shadow-sm border border-slate-700 p-6">
-            <h3 className="text-lg font-semibold text-gray-50 mb-4">
+          <div className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+            <h3 className="mb-4 text-lg font-semibold text-ink">
               Source Metadata
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
-                  <tr className="border-b border-slate-700">
-                    <th className="text-left py-3 px-4 text-sm font-medium text-gray-400">
+                  <tr className="border-b border-line">
+                    <th className="px-4 py-3 text-left text-sm font-medium text-muted">
                       File
                     </th>
-                    <th className="text-left py-3 px-4 text-sm font-medium text-gray-400">
+                    <th className="px-4 py-3 text-left text-sm font-medium text-muted">
                       Website
                     </th>
-                    <th className="text-left py-3 px-4 text-sm font-medium text-gray-400">
+                    <th className="px-4 py-3 text-left text-sm font-medium text-muted">
                       Browser
                     </th>
-                    <th className="text-left py-3 px-4 text-sm font-medium text-gray-400">
+                    <th className="px-4 py-3 text-left text-sm font-medium text-muted">
                       Captured
                     </th>
                   </tr>
@@ -267,20 +271,20 @@ export function Sources() {
                     return (
                       <tr
                         key={file.id}
-                        className="border-b border-slate-700 hover:bg-slate-850 transition-colors"
+                        className="border-b border-line transition-colors last:border-0 hover:bg-sage-light/40"
                       >
-                        <td className="py-3 px-4">
-                          <p className="text-sm text-gray-300 truncate max-w-xs">
+                        <td className="px-4 py-3">
+                          <p className="max-w-xs truncate text-sm text-ink">
                             {file.name}
                           </p>
                         </td>
-                        <td className="py-3 px-4 text-sm text-gray-400">
+                        <td className="px-4 py-3 text-sm text-muted">
                           {source?.website || '-'}
                         </td>
-                        <td className="py-3 px-4 text-sm text-gray-400">
+                        <td className="px-4 py-3 text-sm text-muted">
                           {source?.browser || '-'}
                         </td>
-                        <td className="py-3 px-4 text-sm text-gray-400">
+                        <td className="px-4 py-3 text-sm text-muted">
                           {source?.captured_at 
                             ? new Date(source.captured_at).toLocaleDateString()
                             : '-'}

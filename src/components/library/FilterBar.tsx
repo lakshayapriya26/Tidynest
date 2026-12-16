@@ -28,16 +28,16 @@ export function FilterBar({
   onViewModeChange,
 }: FilterBarProps) {
   return (
-    <div className="bg-slate-875 rounded-lg shadow-sm border border-slate-700 p-4 mb-6">
-      <div className="flex flex-wrap gap-4 items-center">
+    <div className="mb-6 rounded-2xl border border-line bg-surface p-4 shadow-card">
+      <div className="flex flex-wrap items-center gap-3">
         {/* Search */}
-        <div className="flex-1 min-w-[200px]">
+        <div className="min-w-0 flex-1 basis-full sm:basis-auto sm:min-w-[200px]">
           <input
             type="text"
             placeholder="Search files..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full px-4 py-2 border border-slate-600 rounded-lg bg-slate-900 text-gray-300 focus:outline-none focus:ring-2 focus:ring-lavender-400"
+            className="w-full rounded-xl border border-line bg-page px-4 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-sage"
           />
         </div>
 
@@ -45,7 +45,7 @@ export function FilterBar({
         <select
           value={selectedCategory || ''}
           onChange={(e) => onCategoryChange(e.target.value ? Number(e.target.value) : undefined)}
-          className="px-4 py-2 border border-slate-600 rounded-lg bg-slate-900 text-gray-300 focus:outline-none focus:ring-2 focus:ring-lavender-400"
+          className="max-w-full rounded-xl border border-line bg-page px-4 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-sage"
         >
           <option value="">All Categories</option>
           {categories.map((cat) => (
@@ -59,7 +59,7 @@ export function FilterBar({
         <select
           value={sortField}
           onChange={(e) => onSortFieldChange(e.target.value as SortField)}
-          className="px-4 py-2 border border-slate-600 rounded-lg bg-slate-900 text-gray-300 focus:outline-none focus:ring-2 focus:ring-lavender-400"
+          className="max-w-full rounded-xl border border-line bg-page px-4 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-sage"
         >
           <option value="name">Sort by Name</option>
           <option value="size_bytes">Sort by Size</option>
@@ -70,29 +70,29 @@ export function FilterBar({
         {/* Sort Direction */}
         <button
           onClick={() => onSortDirectionChange(sortDirection === 'asc' ? 'desc' : 'asc')}
-          className="px-4 py-2 border border-slate-600 rounded-lg bg-slate-900 text-gray-300 hover:bg-slate-850 transition-colors"
+          className="max-w-full rounded-xl border border-line bg-page px-4 py-2 text-sm text-ink transition-colors hover:bg-sage-light/50"
         >
           {sortDirection === 'asc' ? '↑ Asc' : '↓ Desc'}
         </button>
 
         {/* View Toggle */}
-        <div className="flex border border-slate-600 rounded-lg overflow-hidden">
+        <div className="flex max-w-full overflow-hidden rounded-xl border border-line bg-page">
           <button
             onClick={() => onViewModeChange('grid')}
-            className={`px-4 py-2 transition-colors ${
+            className={`px-4 py-2 text-sm transition-colors ${
               viewMode === 'grid'
-                ? 'bg-lavender-400 text-white'
-                : 'bg-slate-900 text-gray-300 hover:bg-slate-850'
+                ? 'bg-sage-light font-semibold text-ink'
+                : 'text-muted hover:bg-sage-light/40'
             }`}
           >
             Grid
           </button>
           <button
             onClick={() => onViewModeChange('list')}
-            className={`px-4 py-2 transition-colors ${
+            className={`px-4 py-2 text-sm transition-colors ${
               viewMode === 'list'
-                ? 'bg-lavender-400 text-white'
-                : 'bg-slate-900 text-gray-300 hover:bg-slate-850'
+                ? 'bg-sage-light font-semibold text-ink'
+                : 'text-muted hover:bg-sage-light/40'
             }`}
           >
             List

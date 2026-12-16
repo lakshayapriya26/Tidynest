@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { FileText } from 'lucide-react'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import * as pdfjsLib from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
@@ -65,37 +66,39 @@ export function PdfPreview({ file, zoom }: PdfPreviewProps) {
 
   if (error) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-gray-100 dark:bg-gray-900">
+      <div className="flex flex-1 items-center justify-center bg-page">
         <div className="text-center">
-          <div className="text-6xl mb-4">📄</div>
-          <p className="text-gray-600 dark:text-gray-400">{error}</p>
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-sage-light/60 text-sage-deep">
+            <FileText size={30} strokeWidth={1.6} aria-hidden="true" />
+          </div>
+          <p className="text-muted">{error}</p>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="flex-1 flex flex-col bg-gray-100 dark:bg-gray-900 overflow-hidden">
-      <div className="flex-1 flex items-center justify-center overflow-auto p-4">
-        <canvas ref={canvasRef} className="shadow-lg" />
+    <div className="flex flex-1 flex-col overflow-hidden bg-page">
+      <div className="flex flex-1 items-center justify-center overflow-auto p-4">
+        <canvas ref={canvasRef} className="shadow-card" />
       </div>
-      
+
       {numPages > 0 && (
-        <div className="flex items-center justify-center gap-4 p-4 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
+        <div className="flex items-center justify-center gap-4 border-t border-line bg-surface p-4">
           <button
             onClick={handlePrevPage}
             disabled={currentPage <= 1}
-            className="px-4 py-2 bg-lavender-600 hover:bg-lavender-700 disabled:bg-gray-400 text-white rounded-lg transition-colors"
+            className="rounded-lg bg-sage px-4 py-2 text-ink transition-colors hover:bg-sage-deep hover:text-surface disabled:bg-line disabled:text-muted"
           >
             Previous
           </button>
-          <span className="text-gray-600 dark:text-gray-400">
+          <span className="text-muted">
             Page {currentPage} of {numPages}
           </span>
           <button
             onClick={handleNextPage}
             disabled={currentPage >= numPages}
-            className="px-4 py-2 bg-lavender-600 hover:bg-lavender-700 disabled:bg-gray-400 text-white rounded-lg transition-colors"
+            className="rounded-lg bg-sage px-4 py-2 text-ink transition-colors hover:bg-sage-deep hover:text-surface disabled:bg-line disabled:text-muted"
           >
             Next
           </button>

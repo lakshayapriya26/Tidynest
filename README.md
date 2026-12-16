@@ -2,146 +2,131 @@
 
 **Your files. Their happy place.**
 
-TidyNest is a file-browsing and organization interface with a browser demo and a Tauri desktop codebase. The browser build uses virtual sample records only; native filesystem operations remain pending compilation and desktop testing.
-
-## The problem
-
-Downloaded files accumulate across categories, making it difficult to find items or understand which files use the most storage. TidyNest presents files by category, highlights storage usage, and lets users preview an organization plan before applying it.
+TidyNest is a desktop file organizer for Windows. It scans folders you choose, sorts files into categories, previews an organization plan, and moves files only after explicit confirmation — with undo for every operation. A browser demo with sample data is also available.
 
 ## Features
 
-- Dashboard with storage totals, category breakdowns, recent files, and largest files.
-- Library with category filtering, search, sorting, grid/list views, and favorites.
-- Sources, Favorites, Storage, Organize, and History pages.
-- Organize preview with source/destination paths, duplicate handling, and simulated apply/undo on demo records.
-- Settings for theme, virtual watched folders, and organization preferences.
-- Dark, light, and system theme preferences.
+- **Dashboard** — total files, storage used, category count, largest file, and a storage-by-category breakdown.
+- **Library** — all scanned files in grid or list view, with search, sorting, category filters, and favorites.
+- **Category pages** — dedicated Images and Videos views.
+- **Sources** — browse where your files came from (website/browser metadata where available).
+- **Favorites** — quick access to starred files.
+- **Storage** — per-category storage breakdown and largest files.
+- **Organize** — select files, preview proposed destinations, resolve duplicates (rename or skip), apply with confirmation, and undo from History.
+- **Smart categories** — filename-based sub-classification (e.g. Stock Images, Screenshots, Screen Recordings, PDFs) with per-file overrides.
+- **History** — every apply/undo operation with per-file status; interrupted operations are recovered automatically on next launch.
+- **Previews** — image, video, audio, and PDF previews for scanned files.
+- **Settings** — light/dark/system theme, watched folders, default destination, duplicate handling, and confirmation preferences.
+- **Local-first** — all data stays on your machine in a local SQLite database. No accounts, no cloud sync, no telemetry.
 
 ## Screenshot
 
-The browser screenshot below shows the sample-data Dashboard. All records and values shown in the browser demo are illustrative.
+The screenshot below shows the browser demo Dashboard with sample data. All records and values shown are illustrative.
 
 ![TidyNest browser demo dashboard](public/tidynest-dashboard.png)
 
-## Technology
+## Install (Windows desktop app)
 
-- React and TypeScript
-- Vite
-- Tailwind CSS 4
-- Vitest
-- Tauri 2 and Rust for the native desktop codebase
-- SQLite schema in `migrations/`
+TidyNest v0.1.0 produces two Windows installers from the CI workflow:
+
+- **MSI** — `tidynest_0.1.0_x64_en-US.msi` (Windows Installer package)
+- **NSIS** — `tidynest_0.1.0_x64-setup.exe` (self-contained setup executable)
+
+Until GitHub Releases are published, installers are attached to the **`tidynest-windows-bundles`** artifact on the latest successful *Windows native build* workflow run (see [docs/RELEASING.md](docs/RELEASING.md) for the full release procedure):
+
+1. Open the repository's **Actions** tab and open the latest successful *Windows native build* run.
+2. Download the `tidynest-windows-bundles` artifact and extract it.
+3. Inside `bundle/`, use either:
+   - `msi/tidynest_0.1.0_x64_en-US.msi` — double-click to run the installer wizard, or
+   - `nsis/tidynest_0.1.0_x64-setup.exe` — run the setup executable and follow the prompts.
+4. Launch **TidyNest** from the Start menu.
+
+> **SmartScreen warning:** builds are unsigned by default (see [Code signing](#code-signing-and-windows-application-control)). Windows may show "Windows protected your PC" — click **More info → Run anyway** if you trust the source. See [PRIVACY.md](PRIVACY.md) before installing.
+
+Requirements: Windows 10/11 x64. The app is not published for macOS or Linux yet.
+
+## Browser demo
+
+The same frontend runs in any modern browser with virtual sample records — useful for evaluating the interface without installing anything.
+
+Prerequisites: Node.js `^20.19.0` or `>=22.12.0`, npm.
+
+```sh
+git clone https://github.com/<OWNER>/tidynest.git
+cd tidynest
+npm ci
+npm run dev
+```
+
+Open the URL Vite prints. The demo cannot access real files; a **DEMO MODE** badge is shown in the app.
+
+## Development and checks
+
+```sh
+npm run dev       # Start the browser demo
+npm test          # Run Vitest (66 tests)
+npm run build     # Type-check and create the production bundle in dist/
+npm run preview   # Serve the production bundle locally
+npm run lint      # Run Oxlint
+npm run tauri:dev # Run the desktop app in dev mode (requires Rust toolchain)
+npm run tauri:build # Build the Windows installers locally
+```
+
+Rust tests run in CI: `cargo test --locked --manifest-path src-tauri/Cargo.toml`.
 
 ## Architecture
 
 ```text
 src/main.tsx
   └── src/App.tsx
-       ├── AppShell and sidebar navigation
-       ├── React pages and components
-       ├── sampleRepository (browser demo data and simulated operations)
-       └── appSettings (browser-local preferences)
+       ├── AppShell, Sidebar (with bee companion), pages
+       ├── components/ (dashboard, library, preview, ui)
+       ├── lib/ (appSettings, smartCategories, organization)
+       ├── data/
+       │    ├── repository.ts        — picks native vs demo repository
+       │    ├── NativeFileRepository — SQLite + Tauri commands (desktop)
+       │    └── sampleRepository     — virtual demo data (browser)
+       └── types/
 
-src-tauri/
-  ├── Rust scanner and command modules
-  └── Tauri desktop configuration
+src-tauri/src/
+  ├── scanner/      — recursive folder scanner with warnings/progress
+  ├── categorization/ — extension + filename-based classification
+  ├── commands/     — folder selection, safe moves, undo, path checks
+  └── lib.rs        — Tauri setup, SQLite migrations, command registry
 
-migrations/
-  └── SQLite schema
+migrations/         — SQLite schema (embedded into the app at build time)
 ```
 
-The browser pages use `sampleRepository`; they do not scan the computer or move actual files. Sample paths such as `/Downloads/photo_001.jpg` are virtual examples, not paths to a user's Downloads folder. Browser demo changes and preferences are stored locally by the browser for that demo.
+On desktop, `NativeFileRepository` persists files, favorites, watched folders, settings, and operation history in `sqlite:tidynest.db`. In the browser, `sampleRepository` serves virtual records and nothing touches the filesystem.
 
-The Rust scanner, folder-selection, safe-move, and undo code plus the SQLite schema are native preparation. Native compilation and desktop behavior have not been verified. Do not treat the browser demo as a native filesystem test.
+## Privacy
 
-## Local installation
+TidyNest is local-first: it makes no network requests, has no accounts, and collects no telemetry. File access is limited to folders you explicitly select. See [PRIVACY.md](PRIVACY.md) for the full statement.
 
-Prerequisites:
+## Known limitations
 
-- Node.js `^20.19.0` or `>=22.12.0` (Vite requirement)
-- npm
+- **Windows only** — macOS and Linux builds are not produced yet.
+- **Unsigned installers by default** — expect a SmartScreen prompt (see below).
+- **Smart categories are filename heuristics** — ambiguous files fall back to generic labels; you can override the smart category per file in Organize.
+- **Video/audio previews depend on OS codecs** — unsupported or corrupt files show an error state instead of crashing.
+- **Organize moves files; it does not copy.** Every apply is recorded and undoable from History, and operations interrupted mid-run are reconciled on next launch.
+- **Browser demo is sample-data only** — it never touches real files.
 
-From the project directory:
+## Code signing and Windows Application Control
 
-```sh
-npm ci
-npm run dev
-```
+The CI workflow supports optional code signing through [SignPath Foundation](https://signpath.org) (free for open source). When the `SIGNPATH_ENABLED` repository variable is `true` and a `SIGNPATH_API_TOKEN` secret is configured, the workflow signs the app binary first, then the MSI and NSIS installers, and verifies Authenticode signatures before upload. Each signing request requires manual approval in the SignPath dashboard. Without it, artifacts are unsigned.
 
-Vite prints the local browser URL after startup.
+On managed Windows machines, **Windows Application Control (WDAC/AppLocker) may block locally compiled Rust binaries** (OS error 4551). Do not disable these policies; use the CI-built installers instead. Local `cargo` builds may fail for the same reason.
 
-## Development and checks
+## CI
 
-```sh
-npm run dev       # Start the browser demo
-npm test          # Run Vitest
-npm run build     # Type-check and create the production bundle in dist/
-npm run preview   # Serve the production bundle locally
-npm run lint      # Run Oxlint
-```
+`.github/workflows/windows-native.yml` runs on every push and pull request:
 
-The Tauri scripts (`npm run tauri:dev` and `npm run tauri:build`) require a working native toolchain. On the current Windows environment, Windows Application Control has blocked Rust build executables with OS error 4551. Do not bypass that policy; native builds and tests remain pending.
-
-## Browser demo limitations
-
-- The demo uses `sampleRepository` and virtual sample records.
-- It cannot browse, scan, preview, move, or delete files on the user's computer.
-- Apply and Undo simulate changes to demo records only.
-- Settings and demo changes are browser-local; they are not a shared cloud database.
-- The `DEMO DATA` indicator is displayed in the browser app.
-
-## Native desktop limitations
-
-Native scanner and file-operation code is present, but has not been successfully compiled or tested on this Windows machine because of the Application Control block. Folder management, scanning, real file moves, and real-file undo must not be considered available or verified until the Tauri app can be built and tested safely with disposable files. The frontend is still connected to `sampleRepository`; it does not invoke the native commands or use SQLite.
-
-## Windows native CI
-
-`.github/workflows/windows-native.yml` runs the browser tests and build, Rust tests, and a Tauri Windows bundle build on GitHub-hosted Windows runners. It uploads bundle files as a short-lived workflow artifact and does not create a GitHub release. The workflow has not run yet; native compilation and tests remain unverified until a repository push or pull request runs it successfully.
-
-The Tauri configuration uses a restrictive CSP, enables the asset protocol with an initially empty scope, and adds access only for folders explicitly selected in the desktop app. The main-window capability permits only the app's folder selection, scanner, move, and undo commands; it does not grant the frontend general filesystem-plugin access.
-
-## GitHub preparation
-
-The repository ignore rules exclude dependencies, build output, local environment files, private local databases, Vercel project state, and Rust build output. Review staged files and confirm that no credentials or personal data are included before publishing.
-
-This workspace currently has no Git repository initialized. After reviewing the files, initialize and stage them explicitly:
-
-```powershell
-git init -b main
-git add .gitignore .oxlintrc.json README.md index.html package.json package-lock.json postcss.config.js tailwind.config.js tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts vercel.json src public docs migrations src-tauri
-git status --short
-git diff --cached --check
-```
-
-After confirming the staged contents, create a GitHub repository and connect/push it:
-
-```powershell
-git remote add origin https://github.com/<OWNER>/tidynest.git
-git commit -m "Prepare TidyNest for GitHub and Vercel"
-git push -u origin main
-```
-
-These commands are instructions only; no Git repository, commit, remote, or push was created by this preparation.
-
-## Vercel deployment
-
-`vercel.json` configures the existing Vite app as a static deployment:
-
-- Framework: Vite
-- Install command: `npm ci`
-- Build command: `npm run build`
-- Output directory: `dist`
-- Node.js version: `22.x` (22.12+) or `24.x`
-- Environment variables: none required
-
-To deploy, import the GitHub repository in Vercel, keep the project root at `.`, confirm the settings above, and deploy. Vercel will build and host the browser demo; it will not build the Tauri desktop application. Deployment has not been performed.
-
-## Roadmap
-
-1. Build the native Tauri app in an environment where Windows Application Control permits the approved Rust build.
-2. Connect and validate the native scanner, SQLite repository, folder management, safe moves, and undo using disposable test files.
-3. Keep the public browser demo sample-only and validate it after deployment.
+- Frontend tests (`npm test`) and production build
+- Rust tests (`cargo test --locked`) on `windows-latest`
+- Tauri Windows bundle build (unsigned, or SignPath-signed when enabled)
+- Uploads `tidynest-windows-bundles` as a workflow artifact (14-day retention); no GitHub Release is created automatically
 
 ## License
 
-No project license has been specified yet. Add the license selected by the project owner before inviting others to reuse or redistribute this code.
+[MIT](LICENSE) © 2026 lakshayapriya26. See [LICENSE](LICENSE) for the full text.

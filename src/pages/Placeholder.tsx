@@ -1,11 +1,15 @@
+import { Construction } from 'lucide-react'
+
 export function Placeholder({ title }: { title: string }) {
   return (
-    <div className="bg-slate-875 rounded-lg shadow-sm border border-slate-700 p-12 text-center">
-      <div className="text-6xl mb-4">🚧</div>
-      <h2 className="text-2xl font-bold text-gray-50 mb-2">
+    <div className="rounded-2xl border border-line bg-surface p-12 text-center shadow-card">
+      <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-beige text-[#8A6D3B]">
+        <Construction size={26} strokeWidth={1.6} aria-hidden="true" />
+      </div>
+      <h2 className="mb-2 text-2xl font-bold text-ink">
         {title}
       </h2>
-      <p className="text-gray-400">
+      <p className="text-muted">
         This page is coming soon
       </p>
     </div>

@@ -1,77 +1,92 @@
 @import "tailwindcss";
 
+@theme {
+  /* TidyNest natural palette — light theme */
+  --color-page: #F7F6F2;
+  --color-surface: #FFFFFF;
+  --color-sage: #A8BDA8;
+  --color-sage-light: #DCE6D8;
+  --color-sage-deep: #6E8A6E;
+  --color-blush: #F1DCD8;
+  --color-taupe: #B9A7A5;
+  --color-beige: #F3E8DC;
+  --color-ink: #292B27;
+  --color-muted: #77766F;
+  --color-line: #E8E5DE;
+
+  /* Soft semantic accents */
+  --color-danger: #B4554D;
+  --color-danger-bg: #F7E6E3;
+  --color-warn: #9A7B3F;
+  --color-warn-bg: #F5ECD9;
+  --color-success: #6E8A5E;
+  --color-success-bg: #E4EDE0;
+
+  --shadow-card: 0 1px 2px rgb(41 43 39 / 0.05), 0 4px 16px rgb(41 43 39 / 0.06);
+  --shadow-lift: 0 2px 4px rgb(41 43 39 / 0.06), 0 8px 24px rgb(41 43 39 / 0.10);
+}
+
+/* Warm dark variant — same identity, no navy */
+html[data-theme="dark"] {
+  --color-page: #24231F;
+  --color-surface: #2E2C27;
+  --color-sage: #8FA68F;
+  --color-sage-light: #3D443B;
+  --color-sage-deep: #B9CBB6;
+  --color-blush: #4A3B38;
+  --color-taupe: #8A7B78;
+  --color-beige: #3A352E;
+  --color-ink: #F0EEE8;
+  --color-muted: #A8A69E;
+  --color-line: #45423B;
+
+  --color-danger: #E08B82;
+  --color-danger-bg: #3D2B28;
+  --color-warn: #D9B86A;
+  --color-warn-bg: #3A3324;
+  --color-success: #9DBB92;
+  --color-success-bg: #2E3A2C;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.35), 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
 body {
   margin: 0;
   padding: 0;
+  background-color: var(--color-page);
+  color: var(--color-ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-html[data-theme="light"] .bg-slate-900,
-html[data-theme="light"] [class~="dark:bg-slate-900"] {
-  background-color: #F8FAFC !important;
+/* Soft, theme-aware scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-taupe) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-taupe);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-muted);
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-html[data-theme="light"] .bg-slate-875 {
-  background-color: #FFFFFF !important;
-}
-
-html[data-theme="light"] .bg-slate-850 {
-  background-color: #F1F5F9 !important;
-}
-
-html[data-theme="light"] .bg-slate-800,
-html[data-theme="light"] .bg-slate-700 {
-  background-color: #E2E8F0 !important;
-}
-
-html[data-theme="light"] [class~="bg-slate-900/50"] {
-  background-color: #F8FAFC !important;
-}
-
-html[data-theme="light"] [class~="hover:bg-slate-850"]:hover,
-html[data-theme="light"] [class~="hover:bg-slate-875"]:hover,
-html[data-theme="light"] [class~="hover:bg-slate-800/60"]:hover {
-  background-color: #FEF3C7 !important;
-}
-
-html[data-theme="light"] .text-gray-50,
-html[data-theme="light"] .text-gray-100 {
-  color: #0F172A !important;
-}
-
-html[data-theme="light"] .text-gray-200,
-html[data-theme="light"] .text-gray-300,
-html[data-theme="light"] [class~="text-[#CBD5E1]"] {
-  color: #334155 !important;
-}
-
-html[data-theme="light"] .text-gray-400,
-html[data-theme="light"] .text-gray-500 {
-  color: #475569 !important;
-}
-
-html[data-theme="light"] [class~="hover:text-gray-300"]:hover {
-  color: #0F172A !important;
-}
-
-html[data-theme="light"] .border-slate-700,
-html[data-theme="light"] .border-slate-600 {
-  border-color: #CBD5E1 !important;
-}
-
-html[data-theme="light"] .border-slate-800 {
-  border-color: #E2E8F0 !important;
-}
-
-html[data-theme="light"] .largest-file-name {
-  color: #0F172A !important;
-}
-
-html[data-theme="light"] .largest-file-detail {
-  color: #475569 !important;
-}
-
-html[data-theme="light"] input,
-html[data-theme="light"] select,
-html[data-theme="light"] textarea {
+input,
+select,
+textarea {
   color-scheme: light;
+}
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  color-scheme: dark;
 }

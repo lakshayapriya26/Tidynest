@@ -1,0 +1,45 @@
+# TidyNest v0.1.0 — First Public Release
+
+First public release of TidyNest, a local-first Windows desktop file organizer with a browser demo.
+
+## Highlights
+
+- Complete UI redesign: warm cream/sage/blush theme, sidebar navigation with bee companion, consistent design across all pages.
+- Dashboard with storage stats, category breakdown chart, recent and largest files.
+- File library with grid/list views, search (with literal wildcard handling), sorting, category filters, and favorites.
+- Dedicated Images and Videos category pages; Sources browser; Storage breakdown; Favorites collection.
+- Organize workflow: select files → preview proposed destinations → confirm → apply → undo from History.
+- Safe file moves: no overwrites, automatic `name (2).ext` conflict resolution, per-file skip option, symlink and path-traversal protection.
+- Smart categorization from filenames (Stock Images, Screenshots, Screen Recordings, PDFs, etc.) with per-file overrides.
+- File previews for images, video, audio, and PDF.
+- Local SQLite persistence for files, favorites, settings, watched folders, and operation history.
+- Automatic recovery of operations interrupted by crashes or shutdowns.
+- Light, dark, and system themes.
+- Browser demo mode with virtual sample data (no real file access).
+
+## Verification status
+
+- 66 frontend tests passing (Vitest), including SQLite persistence and crash-recovery suites.
+- 39 Rust unit tests passing in CI on `windows-latest`.
+- Production build (`tsc -b && vite build`) clean.
+- Native desktop runtime behavior is being validated; see Known limitations.
+
+## Install
+
+Windows MSI and NSIS installers are produced by the *Windows native build* CI workflow and attached as the `tidynest-windows-bundles` artifact until GitHub Releases are enabled. See README → Install.
+
+## Known limitations
+
+- Windows x64 only; no macOS/Linux builds yet.
+- Installers are unsigned by default → Windows SmartScreen warning expected. Optional SignPath code signing is configured in CI.
+- Smart categorization uses filename heuristics; ambiguous files use generic categories and can be overridden manually.
+- Video/audio previews depend on OS codecs.
+- Organize moves files rather than copying; all operations are undoable.
+- Locally compiled Rust binaries may be blocked by Windows Application Control (OS error 4551) on managed machines — use the CI-built installers.
+- Licensed under MIT; see `LICENSE`.
+
+## Coming next
+
+- GitHub Releases publishing for installers.
+- macOS/Linux builds.
+- Additional smart-category signals.

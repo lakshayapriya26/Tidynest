@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
 import { AppShell } from './components/layout/AppShell'
 import { Dashboard } from './pages/Dashboard'
 import { Library } from './pages/Library'
@@ -129,16 +130,16 @@ function App() {
   return (
     <AppShell currentPage={currentPage} onPageChange={setCurrentPage}>
       {isDesktopEnvironment && !settingsReady ? (
-        <p className="text-gray-300">Opening the local TidyNest database...</p>
+        <p className="text-muted">Opening the local TidyNest database...</p>
       ) : (
         <>
           {startupError && (
-            <div role="alert" className="mb-4 rounded-lg border border-red-800 bg-red-950 p-3 text-red-300">
+            <div role="alert" className="mb-4 rounded-xl border border-danger/30 bg-danger-bg p-3 text-danger">
               {startupError}
             </div>
           )}
           {inaccessibleFolders.length > 0 && (
-            <div role="status" className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-amber-700/60 bg-amber-950/40 p-3 text-sm text-amber-200">
+            <div role="status" className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-warn/50 bg-warn-bg p-3 text-sm text-warn">
               <div>
                 <p className="font-medium">
                   {inaccessibleFolders.length} folder(s) could not be accessed. Their files remain in the library, but previews and organization are unavailable until the folder is reachable again:
@@ -153,10 +154,10 @@ function App() {
               <button
                 type="button"
                 onClick={() => setInaccessibleFolders([])}
-                className="shrink-0 rounded px-2 py-1 text-amber-200 hover:bg-amber-800/40"
+                className="shrink-0 rounded px-2 py-1 text-warn hover:bg-warn-bg"
                 aria-label="Dismiss folder warning"
               >
-                ✕
+                <X size={16} aria-hidden="true" />
               </button>
             </div>
           )}

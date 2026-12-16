@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Database, File, Files, LayoutGrid } from 'lucide-react'
 import { fileRepository } from '../data/repository'
 import { StatCard } from '../components/dashboard/StatCard'
 import { CategoryStorageChart } from '../components/dashboard/CategoryStorageChart'
@@ -30,15 +31,15 @@ export function Dashboard() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <p className="text-gray-400">Loading dashboard...</p>
+      <div className="flex h-full items-center justify-center">
+        <p className="text-muted">Loading dashboard...</p>
       </div>
     )
   }
 
   if (error) {
     return (
-      <div className="bg-red-900/30 text-red-400 p-4 rounded-lg">
+      <div className="rounded-xl border border-danger/30 bg-danger-bg p-4 text-danger">
         {error}
       </div>
     )
@@ -46,37 +47,37 @@ export function Dashboard() {
 
   if (!stats) {
     return (
-      <div className="text-gray-400">No data available</div>
+      <div className="text-muted">No data available</div>
     )
   }
 
   return (
     <div className="space-y-6">
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Total Files"
           value={stats.total_files}
-          icon="📁"
-          color="lavender"
+          icon={Files}
+          color="sage"
         />
         <StatCard
           title="Total Storage"
           value={stats.total_size_bytes}
-          icon="💾"
-          color="blue"
+          icon={Database}
+          color="beige"
         />
         <StatCard
           title="Categories"
           value={stats.category_storage.length}
-          icon="📊"
-          color="green"
+          icon={LayoutGrid}
+          color="blush"
         />
         <StatCard
           title="Largest File"
           value={stats.largest_files[0]?.size_bytes || 0}
-          icon="📏"
-          color="orange"
+          icon={File}
+          color="taupe"
         />
       </div>
 

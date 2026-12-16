@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { FolderOpen, Info, Palette, ShieldCheck, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import packageMetadata from '../../package.json'
 import { fileRepository, isDesktopEnvironment } from '../data/repository'
 import type { Category, ScanProgress, ScanWarning, WatchedFolder } from '../types'
@@ -20,17 +21,24 @@ function folderName(path: string) {
   return path.split(/[\\/]/).filter(Boolean).pop() || path
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, icon: Icon, children }: { title: string; icon?: LucideIcon; children: React.ReactNode }) {
   return (
-    <section className="space-y-4 rounded-xl border border-slate-700 bg-slate-875 p-5 shadow-sm">
-      <h2 className="border-b border-slate-700 pb-3 text-lg font-semibold text-gray-50">{title}</h2>
+    <section className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card">
+      <h2 className="flex items-center gap-2 border-b border-line pb-3 text-lg font-semibold text-ink">
+        {Icon && (
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sage-light text-sage-deep">
+            <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
+          </span>
+        )}
+        {title}
+      </h2>
       {children}
     </section>
   )
 }
 
 function Description({ children }: { children: React.ReactNode }) {
-  return <p className="mt-1 text-sm leading-6 text-gray-400">{children}</p>
+  return <p className="mt-1 text-sm leading-6 text-muted">{children}</p>
 }
 
 export function Settings({ settings, onSettingsChange }: SettingsProps) {
@@ -154,17 +162,17 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <h2 className="text-2xl font-bold text-gray-50">Settings</h2>
-        <p className="mt-1 text-sm text-gray-400">
+        <h2 className="text-2xl font-bold text-ink">Settings</h2>
+        <p className="mt-1 text-sm text-muted">
           {isDesktop
             ? 'Desktop preferences are stored locally in the TidyNest database.'
             : 'Browser preferences are saved in this browser on this device.'}
         </p>
       </div>
 
-      <Section title="Appearance">
+      <Section title="Appearance" icon={Palette}>
         <fieldset>
-          <legend className="font-medium text-gray-200">Theme</legend>
+          <legend className="font-medium text-ink">Theme</legend>
           <Description>Changes apply immediately. System default follows your operating system or browser preference.</Description>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             {([
@@ -174,10 +182,10 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
             ] as const).map(([value, label]) => (
               <label
                 key={value}
-                className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-lavender-400 ${
+                className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition-colors focus-within:ring-2 focus-within:ring-sage ${
                   settings.theme === value
-                    ? 'border-[#F59E0B] bg-[#FDE68A] text-[#422006]'
-                    : 'border-slate-600 bg-slate-900 text-gray-200 hover:border-lavender-400'
+                    ? 'border-sage bg-sage-light/60 text-ink'
+                    : 'border-line bg-page text-ink hover:border-sage'
                 }`}
               >
                 <input
@@ -194,35 +202,35 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
         </fieldset>
       </Section>
 
-      <Section title="Watched folders">
+      <Section title="Watched folders" icon={FolderOpen}>
         {!isDesktop && (
-          <div className="rounded-lg border border-amber-700/70 bg-amber-950/40 p-3 text-sm text-amber-200">
+          <div className="rounded-xl border border-warn/50 bg-warn-bg p-3 text-sm text-warn">
             DEMO MODE — these are virtual sample folders only. The browser cannot browse, add, or scan folders on your laptop.
           </div>
         )}
         {isDesktop && (
-          <div className="flex flex-col gap-3 rounded-lg border border-slate-600 bg-slate-900 p-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-gray-300">
+          <div className="flex flex-col gap-3 rounded-xl border border-line bg-page p-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted">
               Native folder selection and scanning are implemented but still require desktop runtime testing. Choose a folder you want TidyNest to scan.
             </p>
             <button
               type="button"
               onClick={selectNativeFolder}
-              className="shrink-0 rounded-lg bg-[#F59E0B] px-3 py-2 text-sm font-medium text-[#422006] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FDE68A]"
+              className="shrink-0 rounded-xl bg-sage px-3 py-2 text-sm font-medium text-ink transition-colors hover:bg-sage-deep hover:text-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage-deep"
             >
               Select folder
             </button>
           </div>
         )}
         {isDesktop && scanProgress && (
-          <div className="rounded-lg border border-slate-700 bg-slate-900 p-3 text-sm text-gray-300" role="status">
+          <div className="rounded-xl border border-line bg-page p-3 text-sm text-ink" role="status">
             Scanning {scanProgress.files_scanned} of {scanProgress.total_files} file(s): {scanProgress.current_file || 'Preparing...'}
           </div>
         )}
         {isDesktop && scanWarnings.length > 0 && (
-          <div className="rounded-lg border border-amber-700/60 bg-amber-950/30 p-3 text-sm text-amber-200" role="status">
+          <div className="rounded-xl border border-warn/50 bg-warn-bg p-3 text-sm text-warn" role="status">
             <p className="font-medium">{scanWarnings.length} item(s) could not be accessed during the last scan:</p>
-            <ul className="mt-2 max-h-32 list-disc space-y-1 overflow-y-auto pl-5 text-amber-100/90">
+            <ul className="mt-2 max-h-32 list-disc space-y-1 overflow-y-auto pl-5 text-warn/90">
               {scanWarnings.slice(0, 20).map((warning, index) => (
                 <li key={index} className="break-all">
                   {warning.path} — {warning.reason}
@@ -232,23 +240,23 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
             </ul>
           </div>
         )}
-        {folderError && <p role="alert" className="text-sm text-red-300">{folderError}</p>}
-        {folderNotice && <p role="status" className="text-sm text-emerald-300">{folderNotice}</p>}
+        {folderError && <p role="alert" className="text-sm text-danger">{folderError}</p>}
+        {folderNotice && <p role="status" className="text-sm text-success">{folderNotice}</p>}
         <div className="space-y-3">
-          {folders.length === 0 && <p className="text-sm text-gray-400">No {isDesktop ? 'watched' : 'demo'} folders are currently listed.</p>}
+          {folders.length === 0 && <p className="text-sm text-muted">No {isDesktop ? 'watched' : 'demo'} folders are currently listed.</p>}
           {folders.map(folder => (
-            <article key={folder.id} className="flex flex-col gap-3 rounded-lg border border-slate-700 bg-slate-900/50 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <article key={folder.id} className="flex flex-col gap-3 rounded-xl border border-line bg-page p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
-                <p className="truncate font-medium text-gray-100">{folderName(folder.path)}</p>
-                <p className="mt-1 break-all text-sm text-gray-400">{folder.path}</p>
-                <p className="mt-2 text-xs text-gray-500">
+                <p className="truncate font-medium text-ink">{folderName(folder.path)}</p>
+                <p className="mt-1 break-all text-sm text-muted">{folder.path}</p>
+                <p className="mt-2 text-xs text-muted">
                   Status: {isDesktop ? 'Native folder' : 'Virtual sample folder'}
                   {' · '}
                   Last scanned: {folder.last_scanned_at ? new Date(folder.last_scanned_at).toLocaleString() : 'Not scanned'}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-3">
-                <label className="flex items-center gap-2 text-sm text-gray-300">
+              <div className="flex shrink-0 flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 text-sm text-ink">
                   <input
                     type="radio"
                     name="default-watched-folder"
@@ -262,7 +270,7 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
                     type="button"
                     disabled={scanningFolderId !== null}
                     onClick={() => scanWatchedFolder(folder)}
-                    className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-gray-300 hover:border-lavender-400 disabled:cursor-wait disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F59E0B]"
+                    className="rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink transition-colors hover:border-sage disabled:cursor-wait disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sage-deep"
                   >
                     {scanningFolderId === folder.id ? 'Scanning...' : 'Scan'}
                   </button>
@@ -270,7 +278,7 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
                 <button
                   type="button"
                   onClick={() => removeFolder(folder.id)}
-                  className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-gray-300 hover:border-red-500 hover:text-red-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F59E0B]"
+                  className="rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink transition-colors hover:border-danger hover:text-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-sage-deep"
                 >
                   Remove
                 </button>
@@ -285,19 +293,19 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
                 key={path}
                 type="button"
                 onClick={() => addDemoFolder(path)}
-                className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-gray-200 hover:border-lavender-400 hover:bg-slate-850 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F59E0B]"
+                className="rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink transition-colors hover:border-sage hover:bg-sage-light/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sage-deep"
               >
                 Add demo: {folderName(path)}
               </button>
             ))}
-            {availableSampleFolders.length === 0 && <p className="text-sm text-gray-400">All virtual demo folders are already added.</p>}
+            {availableSampleFolders.length === 0 && <p className="text-sm text-muted">All virtual demo folders are already added.</p>}
           </div>
         )}
       </Section>
 
-      <Section title="Organization preferences">
+      <Section title="Organization preferences" icon={SlidersHorizontal}>
         <label className="block">
-          <span className="font-medium text-gray-200">Default destination</span>
+          <span className="font-medium text-ink">Default destination</span>
           <Description>Used as the starting destination in Organize. It does not move files by itself.</Description>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <input
@@ -305,13 +313,13 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
               value={settings.defaultDestination}
               readOnly={isDesktop}
               onChange={event => updateSettings({ defaultDestination: event.target.value })}
-              className="min-w-0 flex-1 rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-gray-100 read-only:text-gray-300 focus:outline-none focus:ring-2 focus:ring-lavender-400"
+              className="min-w-0 flex-1 rounded-xl border border-line bg-page px-3 py-2 text-ink read-only:text-muted focus:outline-none focus:ring-2 focus:ring-sage"
             />
             {isDesktop && (
               <button
                 type="button"
                 onClick={selectNativeDestination}
-                className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-gray-200 hover:border-lavender-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F59E0B]"
+                className="rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink transition-colors hover:border-sage focus-visible:outline focus-visible:outline-2 focus-visible:outline-sage-deep"
               >
                 Choose destination...
               </button>
@@ -319,11 +327,11 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
           </div>
         </label>
         <fieldset>
-          <legend className="font-medium text-gray-200">Category folder structure</legend>
+          <legend className="font-medium text-ink">Category folder structure</legend>
           <Description>These folder names populate each category destination in Organize.</Description>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {categories.map(category => (
-              <label key={category.id} className="text-sm text-gray-300">
+              <label key={category.id} className="text-sm text-muted">
                 {category.name}
                 <input
                   value={settings.categoryFolderNames[category.id] ?? category.name}
@@ -333,18 +341,18 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
                       [category.id]: event.target.value,
                     },
                   })}
-                  className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-gray-100 focus:outline-none focus:ring-2 focus:ring-lavender-400"
+                  className="mt-1 w-full rounded-xl border border-line bg-page px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-sage"
                 />
               </label>
             ))}
           </div>
         </fieldset>
         <fieldset>
-          <legend className="font-medium text-gray-200">Duplicate filenames</legend>
+          <legend className="font-medium text-ink">Duplicate filenames</legend>
           <Description>Rename keeps both files with a safe alternative name; Skip leaves conflicting moves unapplied.</Description>
           <div className="mt-3 flex flex-wrap gap-4">
             {(['rename', 'skip'] as const).map(value => (
-              <label key={value} className="flex items-center gap-2 text-gray-300">
+              <label key={value} className="flex items-center gap-2 text-ink">
                 <input
                   type="radio"
                   name="duplicate-handling"
@@ -356,21 +364,21 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
             ))}
           </div>
         </fieldset>
-        <label className="flex items-start gap-3 rounded-lg border border-slate-700 p-3">
+        <label className="flex items-start gap-3 rounded-xl border border-line p-3">
           <input
             type="checkbox"
             checked={settings.confirmBeforeMove}
             onChange={event => updateSettings({ confirmBeforeMove: event.target.checked })}
           />
-          <span>
-            <span className="font-medium text-gray-200">Require an extra confirmation after preview</span>
+          <span className="min-w-0 flex-1">
+            <span className="font-medium text-ink">Require an extra confirmation after preview</span>
             <Description>The complete preview and an explicit Apply click are always required; this preference adds a final confirmation prompt.</Description>
           </span>
         </label>
       </Section>
 
-      <Section title="Privacy and security">
-        <ul className="list-disc space-y-2 pl-5 text-sm leading-6 text-gray-300">
+      <Section title="Privacy and security" icon={ShieldCheck}>
+        <ul className="list-disc space-y-2 pl-5 text-sm leading-6 text-ink">
           <li>TidyNest is designed as a local-first application.</li>
           <li>Personal files should remain on your computer. Browser demo actions only update virtual sample records.</li>
           <li>Actual desktop file operations require the native Tauri application; native runtime testing remains pending.</li>
@@ -379,14 +387,14 @@ export function Settings({ settings, onSettingsChange }: SettingsProps) {
         </ul>
       </Section>
 
-      <Section title="Application information">
+      <Section title="Application information" icon={Info}>
         <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-          <div><dt className="text-sm text-gray-400">Application</dt><dd className="mt-1 font-medium text-gray-100">TidyNest</dd></div>
-          <div><dt className="text-sm text-gray-400">Tagline</dt><dd className="mt-1 font-medium text-gray-100">Your files. Their happy place.</dd></div>
-          <div><dt className="text-sm text-gray-400">Description</dt><dd className="mt-1 text-sm text-gray-200">A local-first file browsing and organization app.</dd></div>
-          <div><dt className="text-sm text-gray-400">Configured version</dt><dd className="mt-1 font-medium text-gray-100">{packageMetadata.version}</dd></div>
-          <div><dt className="text-sm text-gray-400">Technology</dt><dd className="mt-1 text-sm text-gray-200">React, TypeScript, Vite, Tailwind CSS 4, Tauri 2 and Rust (native features pending testing)</dd></div>
-          <div><dt className="text-sm text-gray-400">Current mode</dt><dd className="mt-1 font-medium text-gray-100">{isDesktop ? 'Desktop' : 'Browser Demo'}</dd></div>
+          <div><dt className="text-sm text-muted">Application</dt><dd className="mt-1 font-medium text-ink">TidyNest</dd></div>
+          <div><dt className="text-sm text-muted">Tagline</dt><dd className="mt-1 font-medium text-ink">Your files. Their happy place.</dd></div>
+          <div><dt className="text-sm text-muted">Description</dt><dd className="mt-1 text-sm text-ink">A local-first file browsing and organization app.</dd></div>
+          <div><dt className="text-sm text-muted">Configured version</dt><dd className="mt-1 font-medium text-ink">{packageMetadata.version}</dd></div>
+          <div><dt className="text-sm text-muted">Technology</dt><dd className="mt-1 text-sm text-ink">React, TypeScript, Vite, Tailwind CSS 4, Tauri 2 and Rust (native features pending testing)</dd></div>
+          <div><dt className="text-sm text-muted">Current mode</dt><dd className="mt-1 font-medium text-ink">{isDesktop ? 'Desktop' : 'Browser Demo'}</dd></div>
         </dl>
       </Section>
     </div>

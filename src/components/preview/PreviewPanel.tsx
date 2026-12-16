@@ -1,4 +1,5 @@
 import { isTauri } from '@tauri-apps/api/core'
+import { AppWindow, Star, X } from 'lucide-react'
 import { useState } from 'react'
 import { formatBytes, formatDate } from '../../lib/utils'
 import type { FileRecord, Category } from '../../types'
@@ -7,6 +8,7 @@ import { VideoPreview } from './VideoPreview'
 import { AudioPreview } from './AudioPreview'
 import { PdfPreview } from './PdfPreview'
 import { UnsupportedPreview } from './UnsupportedPreview'
+import { FileTypeIcon } from '../ui/FileTypeIcon'
 
 interface PreviewPanelProps {
   file: FileRecord | null
@@ -25,17 +27,17 @@ export function PreviewPanel({ file, category, onClose, onToggleFavorite }: Prev
   const getFileType = () => {
     const ext = file.extension?.toLowerCase()
     if (!ext) return 'unknown'
-    
+
     const imageExts = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg']
     const videoExts = ['mp4', 'mov', 'webm', 'mkv', 'avi']
     const audioExts = ['mp3', 'wav', 'm4a', 'ogg', 'flac']
     const pdfExts = ['pdf']
-    
+
     if (imageExts.includes(ext)) return 'image'
     if (videoExts.includes(ext)) return 'video'
     if (audioExts.includes(ext)) return 'audio'
     if (pdfExts.includes(ext)) return 'pdf'
-    
+
     return 'unknown'
   }
 
@@ -44,13 +46,15 @@ export function PreviewPanel({ file, category, onClose, onToggleFavorite }: Prev
   const renderPreview = () => {
     if (file.is_missing) {
       return (
-        <div className="flex-1 flex items-center justify-center bg-slate-900">
-          <div className="text-center p-8">
-            <div className="text-6xl mb-4">⚠️</div>
-            <h3 className="text-xl font-semibold text-gray-50 mb-2">
+        <div className="flex flex-1 items-center justify-center bg-page">
+          <div className="p-8 text-center">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-blush/70 text-[#96655C]">
+              <FileTypeIcon extension={file.extension} size="lg" />
+            </div>
+            <h3 className="mb-2 text-xl font-semibold text-ink">
               File Unavailable
             </h3>
-            <p className="text-gray-400">
+            <p className="text-muted">
               This file is missing or no longer available.
             </p>
           </div>
@@ -62,13 +66,15 @@ export function PreviewPanel({ file, category, onClose, onToggleFavorite }: Prev
     // In desktop mode with Tauri, we would use the asset protocol
     if (!isTauriEnvironment) {
       return (
-        <div className="flex-1 flex items-center justify-center bg-slate-900">
-          <div className="text-center p-8">
-            <div className="text-6xl mb-4">📁</div>
-            <p className="text-gray-400 mb-2">
+        <div className="flex flex-1 items-center justify-center bg-page">
+          <div className="p-8 text-center">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-sage-light/60 text-sage-deep">
+              <AppWindow size={30} strokeWidth={1.6} aria-hidden="true" />
+            </div>
+            <p className="mb-2 text-muted">
               Preview requires desktop app
             </p>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-muted">
               File previews are available in the Tauri desktop application
             </p>
           </div>
@@ -91,61 +97,66 @@ export function PreviewPanel({ file, category, onClose, onToggleFavorite }: Prev
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-[#FEF3C7] rounded-lg shadow-2xl w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden border-2 border-[#F59E0B]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-sm">
+      <div className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-lift">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-[#F59E0B] bg-[#FDE68A]">
-          <div className="flex-1 min-w-0">
-            <h3 className="text-lg font-semibold text-[#422006] truncate">
+        <div className="flex items-center justify-between border-b border-line p-4">
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-lg font-semibold text-ink">
               {file.name}
             </h3>
-            <p className="text-sm text-[#422006] opacity-80">
+            <p className="text-sm text-muted">
               {category?.name || 'Unknown'} • {formatBytes(file.size_bytes)} • {formatDate(file.modified_at)}
             </p>
           </div>
-          <div className="flex items-center gap-2 ml-4">
+          <div className="ml-4 flex items-center gap-1">
             <button
               onClick={() => onToggleFavorite(file.id)}
-              className="p-2 hover:bg-[#F59E0B]/20 rounded-lg transition-colors"
+              className="rounded-lg p-2 transition-colors hover:bg-sage-light/60"
               title={file.is_favorite ? 'Remove from favorites' : 'Add to favorites'}
             >
-              <span className="text-xl">{file.is_favorite ? '⭐' : '☆'}</span>
+              <Star
+                size={20}
+                strokeWidth={1.8}
+                aria-hidden="true"
+                className={file.is_favorite ? 'fill-[#E8A77E] text-[#C97B4A]' : 'text-taupe'}
+              />
             </button>
             <button
               onClick={onClose}
-              className="p-2 hover:bg-[#F59E0B]/20 rounded-lg transition-colors"
+              className="rounded-lg p-2 text-muted transition-colors hover:bg-sage-light/60 hover:text-ink"
               title="Close"
             >
-              <span className="text-xl">✕</span>
+              <X size={20} strokeWidth={1.8} aria-hidden="true" />
             </button>
           </div>
         </div>
 
         {/* Preview Content */}
-        <div className="flex-1 overflow-hidden flex bg-[#FEF3C7]">
+        <div className="flex flex-1 overflow-hidden bg-page">
           {renderPreview()}
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between p-4 border-t border-[#F59E0B] bg-[#FDE68A]">
+        <div className="flex items-center justify-between border-t border-line p-4">
           <div className="flex items-center gap-4">
-            <span className="text-sm text-[#422006]">
+            <span className="rounded-full bg-sage-light px-2.5 py-0.5 text-xs font-medium text-sage-deep">
               {file.extension?.toUpperCase() || 'UNKNOWN'}
             </span>
             {fileType === 'image' || fileType === 'pdf' ? (
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setZoom(Math.max(50, zoom - 25))}
-                  className="px-3 py-1 text-sm bg-white border border-[#F59E0B] text-[#422006] hover:bg-[#F59E0B]/10 rounded transition-colors"
+                  className="rounded-lg border border-line bg-surface px-3 py-1 text-sm text-ink transition-colors hover:bg-sage-light/50"
                 >
                   −
                 </button>
-                <span className="text-sm text-[#422006] w-12 text-center">
+                <span className="w-12 text-center text-sm text-muted">
                   {zoom}%
                 </span>
                 <button
                   onClick={() => setZoom(Math.min(200, zoom + 25))}
-                  className="px-3 py-1 text-sm bg-white border border-[#F59E0B] text-[#422006] hover:bg-[#F59E0B]/10 rounded transition-colors"
+                  className="rounded-lg border border-line bg-surface px-3 py-1 text-sm text-ink transition-colors hover:bg-sage-light/50"
                 >
                   +
                 </button>
@@ -153,7 +164,7 @@ export function PreviewPanel({ file, category, onClose, onToggleFavorite }: Prev
             ) : null}
           </div>
           <button
-            className="px-4 py-2 bg-[#F59E0B] hover:bg-[#D97706] text-white rounded-lg text-sm font-medium transition-colors"
+            className="rounded-lg bg-sage px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-sage-deep hover:text-surface"
           >
             Open File
           </button>

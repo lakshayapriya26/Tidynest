@@ -1,4 +1,6 @@
 import { formatBytes, formatDate } from '../../lib/utils'
+import { FileTypeIcon } from '../ui/FileTypeIcon'
+import { FavoriteButton } from '../ui/FavoriteButton'
 import type { FileRecord, Category } from '../../types'
 
 interface FileCardProps {
@@ -11,42 +13,37 @@ interface FileCardProps {
 
 export function FileCard({ file, category, isFavorite, onToggleFavorite, onOpenPreview }: FileCardProps) {
   return (
-    <div 
-      className="bg-slate-875 rounded-lg shadow-sm border border-slate-700 p-4 hover:shadow-md transition-shadow cursor-pointer"
+    <div
+      className="min-w-0 cursor-pointer rounded-2xl border border-line bg-surface p-4 shadow-card transition-all hover:-translate-y-0.5 hover:shadow-lift"
       onClick={() => onOpenPreview(file)}
     >
-      {/* File Icon/Preview Placeholder */}
-      <div className="aspect-square bg-gradient-to-br from-lavender-400/10 to-slate-850 rounded-lg mb-3 flex items-center justify-center">
-        <span className="text-4xl">📄</span>
+      {/* Type preview tile */}
+      <div className="mb-3 flex aspect-square items-center justify-center rounded-xl bg-gradient-to-br from-sage-light/60 to-blush/50">
+        <FileTypeIcon extension={file.extension} size="lg" />
       </div>
 
       {/* File Name */}
-      <h4 className="font-medium text-gray-300 text-sm truncate mb-1" title={file.name}>
+      <h4 className="mb-1 truncate text-sm font-medium text-ink" title={file.name}>
         {file.name}
       </h4>
 
       {/* File Info */}
-      <div className="flex items-center justify-between text-xs text-gray-400 mb-2">
-        <span>{formatBytes(file.size_bytes)}</span>
-        <span className="px-2 py-0.5 bg-lavender-400/20 text-lavender-400 rounded-full">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted">
+        <span className="shrink-0">{formatBytes(file.size_bytes)}</span>
+        <span className="min-w-0 truncate rounded-full bg-sage-light px-2 py-0.5 text-sage-deep">
           {category.name}
         </span>
       </div>
 
       {/* Footer */}
-      <div className="flex items-center justify-between pt-2 border-t border-slate-700">
-        <span className="text-xs text-gray-500">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 border-t border-line pt-2">
+        <span className="text-xs text-muted">
           {formatDate(file.modified_at)}
         </span>
-        <button
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggleFavorite(file.id)
-          }}
-          className="text-lg hover:scale-110 transition-transform"
-        >
-          {isFavorite ? '⭐' : '☆'}
-        </button>
+        <FavoriteButton
+          isFavorite={isFavorite}
+          onToggle={() => onToggleFavorite(file.id)}
+        />
       </div>
     </div>
   )
