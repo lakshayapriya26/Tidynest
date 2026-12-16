@@ -1,6 +1,6 @@
 # Releasing TidyNest
 
-How to produce and publish a TidyNest release. Nothing in this document has been executed yet — it is the procedure to follow for v0.1.0 and later.
+How to produce and publish a TidyNest release. `v0.1.0` has been published as a pre-release at [releases/tag/v0.1.0](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.0); this document also serves as the procedure for subsequent releases.
 
 ## What CI already produces
 
@@ -30,14 +30,15 @@ If SignPath is enabled (`SIGNPATH_ENABLED=true` plus `SIGNPATH_API_TOKEN` secret
    - Notes: paste `docs/RELEASE_NOTES.md`
    - Attach both installer files (MSI and NSIS `.exe`).
 5. **Publish** — only after the license file exists and the screenshot privacy review is done.
-6. **Update README** — replace the artifact-based install instructions with the release download links.
+6. **Update README** — keep published release download links under **Install (Windows desktop app)** and clearly separate development CI artifact instructions under **Development builds (CI artifacts)**.
 
-## Before the first release, resolve
+## Release checklist status (`v0.1.0`)
 
 - [x] License file added — MIT (`LICENSE`, `package.json`, `Cargo.toml`).
-- [ ] `public/tidynest-dashboard.png` visually reviewed for private info.
-- [ ] Decide signed vs unsigned release (SignPath Foundation is free for OSS; requires org/project setup and secrets — owner action).
-- [ ] Confirm native desktop behavior on real files (currently CI-verified only).
+- [x] `public/tidynest-dashboard.png` visually reviewed for private info (demo data only).
+- [x] Decide signed vs unsigned release — `v0.1.0` published as an unsigned pre-release (SignPath Foundation remains optional for future signed releases).
+- [x] Published [v0.1.0 pre-release](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.0) on tag `v0.1.0` (`9543a3d405e7f32a7c7594f3c756a3d09e3ce9fe`) with `tidynest_0.1.0_x64_en-US.msi` and `tidynest_0.1.0_x64-setup.exe`.
+- [ ] Confirm native desktop behavior on real/disposable files per [NATIVE_TESTING.md](NATIVE_TESTING.md) (currently CI-verified only; reason `v0.1.0` is marked pre-release).
 
 ## Future automation (optional, not implemented)
 

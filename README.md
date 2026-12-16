@@ -27,23 +27,31 @@ The screenshot below shows the browser demo Dashboard with sample data. All reco
 
 ## Install (Windows desktop app)
 
-TidyNest v0.1.0 produces two Windows installers from the CI workflow:
+TidyNest **v0.1.0** is published as a GitHub pre-release with two Windows x64 installers on the [v0.1.0 release page](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.0):
 
-- **MSI** — `tidynest_0.1.0_x64_en-US.msi` (Windows Installer package)
-- **NSIS** — `tidynest_0.1.0_x64-setup.exe` (self-contained setup executable)
+- **MSI** — [`tidynest_0.1.0_x64_en-US.msi`](https://github.com/lakshayapriya26/Tidynest/releases/download/v0.1.0/tidynest_0.1.0_x64_en-US.msi) (Windows Installer package)
+- **NSIS** — [`tidynest_0.1.0_x64-setup.exe`](https://github.com/lakshayapriya26/Tidynest/releases/download/v0.1.0/tidynest_0.1.0_x64-setup.exe) (self-contained setup executable)
 
-Until GitHub Releases are published, installers are attached to the **`tidynest-windows-bundles`** artifact on the latest successful *Windows native build* workflow run (see [docs/RELEASING.md](docs/RELEASING.md) for the full release procedure):
+To install the published release:
+
+1. Open the [TidyNest v0.1.0 release](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.0) and download either installer under **Assets**:
+   - `tidynest_0.1.0_x64_en-US.msi` — double-click to run the installer wizard, or
+   - `tidynest_0.1.0_x64-setup.exe` — run the setup executable and follow the prompts.
+2. Launch **TidyNest** from the Start menu.
+
+> **SmartScreen warning:** builds are unsigned by default (see [Code signing](#code-signing-and-windows-application-control)). Windows may show "Windows protected your PC" — click **More info → Run anyway** if you trust the source. See [PRIVACY.md](PRIVACY.md) before installing.
+
+Requirements: Windows 10/11 x64. The app is not published for macOS or Linux yet.
+
+### Development builds (CI artifacts)
+
+For unreleased development builds from `main` or pull requests, installers are attached to the **`tidynest-windows-bundles`** artifact on the latest successful *Windows native build* workflow run (14-day retention; see [docs/RELEASING.md](docs/RELEASING.md) for the release procedure):
 
 1. Open the repository's **Actions** tab and open the latest successful *Windows native build* run.
 2. Download the `tidynest-windows-bundles` artifact and extract it.
 3. In the extracted folder, use either:
    - `msi/tidynest_0.1.0_x64_en-US.msi` — double-click to run the installer wizard, or
    - `nsis/tidynest_0.1.0_x64-setup.exe` — run the setup executable and follow the prompts.
-4. Launch **TidyNest** from the Start menu.
-
-> **SmartScreen warning:** builds are unsigned by default (see [Code signing](#code-signing-and-windows-application-control)). Windows may show "Windows protected your PC" — click **More info → Run anyway** if you trust the source. See [PRIVACY.md](PRIVACY.md) before installing.
-
-Requirements: Windows 10/11 x64. The app is not published for macOS or Linux yet.
 
 ## Browser demo
 

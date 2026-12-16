@@ -26,7 +26,7 @@ First public release of TidyNest, a local-first Windows desktop file organizer w
 
 ## Install
 
-Windows MSI and NSIS installers are produced by the *Windows native build* CI workflow and attached as the `tidynest-windows-bundles` artifact until GitHub Releases are enabled. See README → Install.
+Windows MSI and NSIS installers are produced by the *Windows native build* CI workflow and published on the [TidyNest v0.1.0 GitHub pre-release](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.0) (with CI builds also available in the `tidynest-windows-bundles` workflow artifact). See README → Install.
 
 ## Known limitations
 
@@ -40,6 +40,6 @@ Windows MSI and NSIS installers are produced by the *Windows native build* CI wo
 
 ## Coming next
 
-- GitHub Releases publishing for installers.
+- Code signing and trusted installer distribution, subject to free signing eligibility and approval.
 - macOS/Linux builds.
 - Additional smart-category signals.
