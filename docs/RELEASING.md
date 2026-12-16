@@ -10,7 +10,7 @@ Every push/PR run of `.github/workflows/windows-native.yml` on `windows-latest`:
 2. Runs Rust tests (`cargo test --locked`).
 3. Builds the Tauri Windows bundles (`npm run tauri:build`) and uploads them as the **`tidynest-windows-bundles`** workflow artifact (retention: **14 days**).
 
-Artifact contents (`src-tauri/target/release/bundle/`):
+Artifact contents — the zip extracts to `msi/` and `nsis/` at its root (built from `src-tauri/target/release/bundle/`):
 
 - `msi/tidynest_<version>_x64_en-US.msi` — Windows Installer package
 - `nsis/tidynest_<version>_x64-setup.exe` — NSIS self-contained installer

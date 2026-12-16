@@ -36,7 +36,7 @@ Until GitHub Releases are published, installers are attached to the **`tidynest-
 
 1. Open the repository's **Actions** tab and open the latest successful *Windows native build* run.
 2. Download the `tidynest-windows-bundles` artifact and extract it.
-3. Inside `bundle/`, use either:
+3. In the extracted folder, use either:
    - `msi/tidynest_0.1.0_x64_en-US.msi` — double-click to run the installer wizard, or
    - `nsis/tidynest_0.1.0_x64-setup.exe` — run the setup executable and follow the prompts.
 4. Launch **TidyNest** from the Start menu.
