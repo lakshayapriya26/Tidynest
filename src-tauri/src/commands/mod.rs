@@ -342,6 +342,13 @@ fn undo_file_move(
     if !contains_no_parent_traversal(original) || !contains_no_parent_traversal(from) {
         return Err("Parent-directory traversal is not allowed".to_string());
     }
+    if !path_exists(from) {
+        return Err(if path_exists(original) {
+            "Moved file is missing and a file already exists at the original location; the restore was not attempted".to_string()
+        } else {
+            "Moved file is inaccessible: recorded destination not found".to_string()
+        });
+    }
     if path_exists(original) {
         return Err("Original destination conflict: refusing to overwrite".to_string());
     }
@@ -843,5 +850,141 @@ mod tests {
             Path::new("c:\\source\\other.jpg"),
             &mut reserved,
         ));
+    }
+
+    fn move_request(file_id: i64, from: &Path, to: &Path) -> MoveRequest {
+        MoveRequest {
+            file_id,
+            from_path: from.to_string_lossy().to_string(),
+            to_path: to.to_string_lossy().to_string(),
+            conflict_resolution: None,
+        }
+    }
+
+    #[test]
+    fn collision_rename_move_and_undo_preserves_preexisting_file() {
+        let temp = TempDir::new().unwrap();
+        let source_root = temp.path().join("source");
+        let destination_root = temp.path().join("organized");
+        fs::create_dir_all(&source_root).unwrap();
+        fs::create_dir_all(destination_root.join("Images")).unwrap();
+        let original = source_root.join("image.jpg");
+        let preexisting = destination_root.join("Images").join("image.jpg");
+        let renamed = destination_root.join("Images").join("image (2).jpg");
+        fs::write(&original, b"moved contents").unwrap();
+        fs::write(&preexisting, b"pre-existing contents").unwrap();
+        let source_root = fs::canonicalize(source_root).unwrap();
+        let destination_root = fs::canonicalize(destination_root).unwrap();
+
+        // Preview resolves the collision to a "(2)" name; apply uses that path.
+        let resolved = resolve_destination(&preexisting, Some("rename"), &HashSet::new()).unwrap();
+        assert_eq!(resolved, renamed);
+
+        apply_file_move(
+            &move_request(1, &original, &resolved),
+            &source_root,
+            &destination_root,
+        )
+        .unwrap();
+        assert!(!original.exists());
+        assert_eq!(fs::read(&renamed).unwrap(), b"moved contents");
+        assert_eq!(fs::read(&preexisting).unwrap(), b"pre-existing contents");
+
+        // Undo restores only the organized file; the pre-existing file is untouched.
+        undo_file_move(
+            &move_request(1, &renamed, &original),
+            &source_root,
+            &destination_root,
+        )
+        .unwrap();
+        assert_eq!(fs::read(&original).unwrap(), b"moved contents");
+        assert!(!renamed.exists());
+        assert_eq!(fs::read(&preexisting).unwrap(), b"pre-existing contents");
+
+        // Exactly two files remain: the restored original and the untouched copy.
+        let mut entries = fs::read_dir(destination_root.join("Images"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string())
+            .collect::<Vec<_>>();
+        entries.sort();
+        assert_eq!(entries, vec!["image.jpg".to_string()]);
+        assert!(source_root.join("image.jpg").exists());
+    }
+
+    #[test]
+    fn undo_fails_cleanly_when_moved_file_is_missing() {
+        let temp = TempDir::new().unwrap();
+        let source_root = temp.path().join("source");
+        let destination_root = temp.path().join("organized");
+        fs::create_dir_all(&source_root).unwrap();
+        fs::create_dir_all(&destination_root).unwrap();
+        let original = source_root.join("gone.jpg");
+        let moved = destination_root.join("gone.jpg");
+        let source_root = fs::canonicalize(source_root).unwrap();
+        let destination_root = fs::canonicalize(destination_root).unwrap();
+
+        let error = undo_file_move(
+            &move_request(1, &moved, &original),
+            &source_root,
+            &destination_root,
+        )
+        .unwrap_err();
+        assert!(error.contains("inaccessible"), "unexpected error: {error}");
+        assert!(!original.exists());
+        assert!(!moved.exists());
+    }
+
+    #[test]
+    fn undo_reports_distinct_error_when_file_already_at_original() {
+        let temp = TempDir::new().unwrap();
+        let source_root = temp.path().join("source");
+        let destination_root = temp.path().join("organized");
+        fs::create_dir_all(&source_root).unwrap();
+        fs::create_dir_all(&destination_root).unwrap();
+        let original = source_root.join("home.jpg");
+        let moved = destination_root.join("home.jpg");
+        fs::write(&original, b"already home").unwrap();
+        let source_root = fs::canonicalize(source_root).unwrap();
+        let destination_root = fs::canonicalize(destination_root).unwrap();
+
+        let error = undo_file_move(
+            &move_request(1, &moved, &original),
+            &source_root,
+            &destination_root,
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("already exists at the original location"),
+            "unexpected error: {error}"
+        );
+        assert_eq!(fs::read(&original).unwrap(), b"already home");
+    }
+
+    #[test]
+    fn undo_refuses_when_both_paths_exist() {
+        let temp = TempDir::new().unwrap();
+        let source_root = temp.path().join("source");
+        let destination_root = temp.path().join("organized");
+        fs::create_dir_all(&source_root).unwrap();
+        fs::create_dir_all(&destination_root).unwrap();
+        let original = source_root.join("dup.jpg");
+        let moved = destination_root.join("dup.jpg");
+        fs::write(&original, b"original copy").unwrap();
+        fs::write(&moved, b"moved copy").unwrap();
+        let source_root = fs::canonicalize(source_root).unwrap();
+        let destination_root = fs::canonicalize(destination_root).unwrap();
+
+        let error = undo_file_move(
+            &move_request(1, &moved, &original),
+            &source_root,
+            &destination_root,
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("refusing to overwrite"),
+            "unexpected error: {error}"
+        );
+        assert_eq!(fs::read(&original).unwrap(), b"original copy");
+        assert_eq!(fs::read(&moved).unwrap(), b"moved copy");
     }
 }

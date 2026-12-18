@@ -14,6 +14,8 @@ import { approvablePreviewMoves } from '../lib/organization'
 
 const folderName = (category: string) => category === 'Editing Assets and Plugins' ? 'Editing Assets' : category
 
+const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path
+
 interface OrganizeProps {
   settings: AppSettings
   onSettingsChange: (settings: AppSettings) => void
@@ -307,13 +309,18 @@ export function Organize({ settings, onSettingsChange }: OrganizeProps) {
                       ) : move.preview_status === 'failed' ? (
                         <span className="ml-2 rounded-full bg-danger-bg px-2 py-0.5 text-xs text-danger">cannot be moved</span>
                       ) : move.is_duplicate && (
-                        <span className="ml-2 rounded-full bg-sage-light px-2 py-0.5 text-xs text-sage-deep">
-                          safe name
+                        <span className="ml-2 rounded-full bg-warn-bg px-2 py-0.5 text-xs text-warn">
+                          name in use
                         </span>
                       )}
                     </p>
                     <p className="break-all text-muted">From: {move.original_path}</p>
                     <p className="break-all">To: {move.destination_path}</p>
+                    {move.is_duplicate && move.preview_status === 'ready' && baseName(move.destination_path) !== move.file_name && (
+                      <p className="mt-1 text-xs text-warn">
+                        “{move.file_name}” already exists at the destination — it will be moved as “{baseName(move.destination_path)}”.
+                      </p>
+                    )}
                     {move.preview_error && <p className="mt-1 text-danger">{move.preview_error}</p>}
                   </div>
                 ))}

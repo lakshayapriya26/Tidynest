@@ -1875,4 +1875,61 @@ describe('NativeFileRepository SQLite persistence', () => {
     const ordinaryMatches = await repository.getFiles({ filters: { search: 'PLAIN' } })
     expect(ordinaryMatches.map(file => file.name)).toEqual(['plain.txt'])
   })
+
+  it('records mixed undo results per item without losing the apply outcome', { timeout: 20000 }, async () => {
+    const repository = new NativeFileRepository()
+    const sourcePath = join(temporaryDirectory, 'source')
+    const destinationPath = join(temporaryDirectory, 'organized')
+    const fileEntry = name => ({
+      path: join(sourcePath, name),
+      name,
+      extension: 'pdf',
+      size_bytes: 100,
+      created_at: null,
+      modified_at: null,
+      category: 'Documents',
+    })
+    scanResults = [fileEntry('file1.pdf'), fileEntry('file2.pdf')]
+    const scanned = await repository.scanFolder(sourcePath)
+    const file1 = scanned.find(file => file.name === 'file1.pdf')
+    const file2 = scanned.find(file => file.name === 'file2.pdf')
+
+    const operation = await repository.applyOrganization([
+      { file_id: file1.id, destination_path: join(destinationPath, 'Documents', 'file1.pdf') },
+      { file_id: file2.id, destination_path: join(destinationPath, 'Documents', 'file2.pdf') },
+    ])
+    expect(operation.status).toBe('completed')
+
+    // Simulate the native layer undoing file1 but failing file2 (e.g. the
+    // recorded destination went missing between apply and undo).
+    mocks.invoke.mockImplementation(async (command, payload) => {
+      if (command === 'undo_safe_moves') {
+        return (payload?.moves ?? []).map(move => move.from_path.includes('file1')
+          ? { ...move, status: 'undone', error: null }
+          : {
+              ...move,
+              status: 'failed',
+              error: 'Moved file is inaccessible: The system cannot find the file specified. (os error 2)',
+            })
+      }
+      return undefined
+    })
+
+    const undone = await repository.undoOrganization(operation.id)
+    expect(undone.status).toBe('partially_completed')
+    expect(undone.operation_type).toBe('undo')
+    // A failed undo item reverts to 'completed' so it stays retryable; the
+    // native error is preserved on the item for display.
+    expect(undone.file_operations.map(item => item.status).sort()).toEqual(['completed', 'undone'])
+    const failedItem = undone.file_operations.find(item => item.status === 'completed')
+    expect(failedItem.error).toContain('os error 2')
+
+    // file1's record points back at its original path; file2 stays at the
+    // organized destination because its undo did not complete.
+    const reopenedFile1 = await repository.getFileById(file1.id)
+    const reopenedFile2 = await repository.getFileById(file2.id)
+    expect(reopenedFile1.path).toBe(file1.path)
+    expect(reopenedFile2.path).toBe(join(destinationPath, 'Documents', 'file2.pdf'))
+    expect(reopenedFile2.is_missing).toBe(false)
+  })
 })

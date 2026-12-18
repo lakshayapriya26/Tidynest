@@ -1,10 +1,22 @@
 import { useEffect, useState } from 'react'
 import { fileRepository } from '../data/repository'
 import { StatusBadge } from '../components/ui/StatusBadge'
+import { describeMoveError } from '../lib/moveErrors'
 import type { OrganizationOperation } from '../types'
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+}
+
+const ITEM_BADGES: Record<string, { tone: 'sage' | 'blush' | 'beige' | 'danger' | 'warn' | 'muted'; label: string }> = {
+  completed: { tone: 'sage', label: 'moved' },
+  undone: { tone: 'blush', label: 'undone' },
+  failed: { tone: 'danger', label: 'failed' },
+  pending: { tone: 'warn', label: 'pending' },
+}
+
+function itemBadge(status: string) {
+  return ITEM_BADGES[status] ?? { tone: 'muted' as const, label: status }
 }
 
 export function History() {
@@ -64,7 +76,19 @@ export function History() {
           {expanded.has(operation.id) && (
             <div className="border-t border-line p-4">
               <div className="mb-3 flex items-center justify-between">
-                <p className="text-sm text-muted">{operation.successful_files} successful • {operation.failed_files} failed</p>
+                {(() => {
+                  const count = (status: string) => operation.file_operations.filter(item => item.status === status).length
+                  const undone = count('undone')
+                  const parts = undone > 0
+                    ? [
+                        `${undone} undone`,
+                        count('completed') > 0 ? `${count('completed')} still moved` : '',
+                        count('failed') > 0 ? `${count('failed')} failed` : '',
+                        count('pending') > 0 ? `${count('pending')} pending` : '',
+                      ].filter(Boolean)
+                    : [`${operation.successful_files} successful`, `${operation.failed_files} failed`]
+                  return <p className="text-sm text-muted">{parts.join(' • ')}</p>
+                })()}
                 {operation.file_operations.some(item => item.status === 'completed') && (
                   <button
                     type="button"
@@ -79,10 +103,12 @@ export function History() {
               <div className="space-y-2">
                 {operation.file_operations.map(item => (
                   <div key={`${item.file_id}-${item.original_path}`} className="rounded-xl border border-line bg-page p-3 text-sm">
-                    <p className="mb-1 font-medium capitalize text-ink">{item.status}</p>
+                    <p className="mb-1"><StatusBadge tone={itemBadge(item.status).tone}>{itemBadge(item.status).label}</StatusBadge></p>
                     <p className="break-all text-muted">From: {item.original_path}</p>
                     <p className="break-all text-ink">To: {item.destination_path}</p>
-                    {item.error && <p className="mt-1 text-danger">{item.error}</p>}
+                    {item.error && (
+                      <p className="mt-1 text-danger" title={item.error}>{describeMoveError(item.error)}</p>
+                    )}
                   </div>
                 ))}
               </div>
