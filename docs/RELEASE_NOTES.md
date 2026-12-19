@@ -1,3 +1,27 @@
+# TidyNest v0.1.1 — Preview Release
+
+Preview release following v0.1.0, focused on undo reliability and crash-recovery hardening.
+
+## What's new since v0.1.0
+
+- **Undo reliability improvements** — clearer error reporting when a file is already back at its original location; human-readable undo error messages in History (raw errors preserved for debugging); per-item status badges distinguishing moved, undone, failed, and pending files; and explicit filename-collision hints in the organize preview showing the original and renamed destination names.
+- **Crash-recovery hardening** — filesystem existence checks now distinguish genuinely missing files from access errors, so operations interrupted mid-run remain pending and retry on next launch instead of being misclassified as missing.
+
+## Verification status
+
+- 78 frontend tests passing (Vitest), including SQLite persistence and crash-recovery suites.
+- 44 Rust unit tests passing in CI on `windows-latest`.
+- Production build (`tsc -b && vite build`) clean.
+- Windows MSI and NSIS installers produced by CI.
+
+## Known limitations
+
+- Windows x64 only; installers are unsigned (SmartScreen warning expected).
+- Native crash recovery is covered by automated tests; an actual interrupted-operation crash has not yet been manually simulated on a live system.
+- See the v0.1.0 notes below for the full feature list and limitations.
+
+---
+
 # TidyNest v0.1.0 — First Public Release
 
 First public release of TidyNest, a local-first Windows desktop file organizer with a browser demo.
