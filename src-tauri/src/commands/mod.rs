@@ -617,7 +617,13 @@ pub fn check_path_exists(path: String) -> Result<PathCheckResult, String> {
     if !contains_no_parent_traversal(path_obj) {
         return Err("Parent-directory traversal is not allowed".to_string());
     }
-    let exists = path_obj.exists();
+    // try_exists distinguishes "definitely missing" (Ok(false)) from
+    // filesystem errors such as permission denied (Err). Recovery must never
+    // treat an inaccessible path as missing, so errors propagate to the
+    // caller and leave the operation pending for a later retry.
+    let exists = path_obj
+        .try_exists()
+        .map_err(|error| format!("Cannot verify path existence: {error}"))?;
     Ok(PathCheckResult { path, exists })
 }
 
@@ -986,5 +992,28 @@ mod tests {
         );
         assert_eq!(fs::read(&original).unwrap(), b"original copy");
         assert_eq!(fs::read(&moved).unwrap(), b"moved copy");
+    }
+
+    #[test]
+    fn check_path_exists_reports_existing_and_missing_paths() {
+        let temp = TempDir::new().unwrap();
+        let existing = temp.path().join("present.txt");
+        fs::write(&existing, b"data").unwrap();
+        let missing = temp.path().join("absent.txt");
+
+        let present = check_path_exists(existing.to_string_lossy().to_string()).unwrap();
+        assert!(present.exists);
+        assert_eq!(present.path, existing.to_string_lossy());
+
+        let absent = check_path_exists(missing.to_string_lossy().to_string()).unwrap();
+        assert!(!absent.exists);
+    }
+
+    #[test]
+    fn check_path_exists_rejects_parent_traversal() {
+        let result = check_path_exists("..\\outside.txt".to_string());
+        assert!(result.is_err());
+        let result = check_path_exists("../outside.txt".to_string());
+        assert!(result.is_err());
     }
 }
