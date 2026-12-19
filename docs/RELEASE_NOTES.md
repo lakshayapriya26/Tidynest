@@ -14,13 +14,15 @@ First public release of TidyNest, a local-first Windows desktop file organizer w
 - File previews for images, video, audio, and PDF.
 - Local SQLite persistence for files, favorites, settings, watched folders, and operation history.
 - Automatic recovery of operations interrupted by crashes or shutdowns.
+- Undo reliability improvements: distinct, honest error reporting when a file is already back at its original location; human-readable undo error messages in History (raw errors preserved for debugging); per-item status badges distinguishing moved, undone, failed, and pending files; and explicit filename-collision hints in the organize preview showing the original and renamed destination names.
+- Crash-recovery hardening: filesystem existence checks now distinguish genuinely missing files from access errors, so interrupted operations remain pending and retry on next launch instead of being misclassified as missing.
 - Light, dark, and system themes.
 - Browser demo mode with virtual sample data (no real file access).
 
 ## Verification status
 
-- 66 frontend tests passing (Vitest), including SQLite persistence and crash-recovery suites.
-- 39 Rust unit tests passing in CI on `windows-latest`.
+- 78 frontend tests passing (Vitest), including SQLite persistence and crash-recovery suites.
+- 44 Rust unit tests passing in CI on `windows-latest`.
 - Production build (`tsc -b && vite build`) clean.
 - Native desktop runtime behavior is being validated; see Known limitations.
 

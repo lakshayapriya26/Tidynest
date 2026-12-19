@@ -32,6 +32,16 @@ If SignPath is enabled (`SIGNPATH_ENABLED=true` plus `SIGNPATH_API_TOKEN` secret
 5. **Publish** — only after the license file exists and the screenshot privacy review is done.
 6. **Update README** — keep published release download links under **Install (Windows desktop app)** and clearly separate development CI artifact instructions under **Development builds (CI artifacts)**.
 
+## Release verification checklist
+
+Run this checklist for every release before announcing it. It exists to catch the failure mode where a tag, a CI artifact, and the published release describe different commits.
+
+- [ ] **Release commit matches intended `main`** — confirm the commit the release is built from is the intended tip of `main` (`git rev-parse main` vs the CI run's head SHA).
+- [ ] **Git tag points to that exact commit** — `git ls-remote --tags origin` and `git rev-parse <tag>^{}` must equal the release commit, not an ancestor.
+- [ ] **CI passes on that commit** — the *Windows native build* run for the release commit is green (frontend tests, Rust tests, bundle build).
+- [ ] **Attached installers were produced from that commit** — the `tidynest-windows-bundles` artifact was downloaded from the CI run on the release commit, and asset filenames match `tauri.conf.json` version/arch.
+- [ ] **Release notes match the actual build** — test counts, feature list, and known limitations in `docs/RELEASE_NOTES.md` reflect the code at the release commit.
+
 ## Release checklist status (`v0.1.0`)
 
 - [x] License file added — MIT (`LICENSE`, `package.json`, `Cargo.toml`).

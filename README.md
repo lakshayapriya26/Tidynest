@@ -72,7 +72,7 @@ Open the URL Vite prints. The demo cannot access real files; a **DEMO MODE** bad
 
 ```sh
 npm run dev       # Start the browser demo
-npm test          # Run Vitest (66 tests)
+npm test          # Run Vitest (78 tests)
 npm run build     # Type-check and create the production bundle in dist/
 npm run preview   # Serve the production bundle locally
 npm run lint      # Run Oxlint
@@ -80,7 +80,7 @@ npm run tauri:dev # Run the desktop app in dev mode (requires Rust toolchain)
 npm run tauri:build # Build the Windows installers locally
 ```
 
-Rust tests run in CI: `cargo test --locked --manifest-path src-tauri/Cargo.toml`.
+Rust tests run in CI: `cargo test --locked --manifest-path src-tauri/Cargo.toml` (44 tests on `windows-latest`).
 
 ## Architecture
 
