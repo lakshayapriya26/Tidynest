@@ -4,6 +4,18 @@
 
 TidyNest is a desktop file organizer for Windows. It scans folders you choose, sorts files into categories, previews an organization plan, and moves files only after explicit confirmation — with undo for every operation. A browser demo with sample data is also available.
 
+## Live Demo
+
+🌐 **Live Browser Demo**
+
+[Open TidyNest Live Demo](https://tidynest-ruby.vercel.app/)
+
+Explore the TidyNest interface directly in your browser without installing the Windows application.
+
+**Important:** The browser demo uses sample data and browser storage. It is not the native Windows desktop application and does not organize users' real files.
+
+For real file organization, download the Windows desktop application from the [v0.1.1 GitHub Release](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.1).
+
 ## Features
 
 - **Dashboard** — total files, storage used, category count, largest file, and a storage-by-category breakdown.
