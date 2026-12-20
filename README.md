@@ -27,21 +27,20 @@ The screenshot below shows the browser demo Dashboard with sample data. All reco
 
 ## Install (Windows desktop app)
 
-TidyNest **v0.1.0** is published as a GitHub pre-release with two Windows x64 installers on the [v0.1.0 release page](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.0):
+TidyNest **v0.1.1** is a **public preview release** (not a stable production release yet). Download the Windows 10/11 x64 installers from the [TidyNest v0.1.1 GitHub Release](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.1):
 
-- **MSI** — [`tidynest_0.1.0_x64_en-US.msi`](https://github.com/lakshayapriya26/Tidynest/releases/download/v0.1.0/tidynest_0.1.0_x64_en-US.msi) (Windows Installer package)
-- **NSIS** — [`tidynest_0.1.0_x64-setup.exe`](https://github.com/lakshayapriya26/Tidynest/releases/download/v0.1.0/tidynest_0.1.0_x64-setup.exe) (self-contained setup executable)
+- **NSIS installer (recommended for most users):** [Download NSIS installer (`tidynest_0.1.1_x64-setup.exe`)](https://github.com/lakshayapriya26/Tidynest/releases/download/v0.1.1/tidynest_0.1.1_x64-setup.exe) — self-contained `.exe` setup wizard for quick installation.
+- **MSI package:** [Download MSI (`tidynest_0.1.1_x64_en-US.msi`)](https://github.com/lakshayapriya26/Tidynest/releases/download/v0.1.1/tidynest_0.1.1_x64_en-US.msi) — standard Windows Installer package, useful if you prefer `.msi` deployment.
 
-To install the published release:
+To install:
 
-1. Open the [TidyNest v0.1.0 release](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.0) and download either installer under **Assets**:
-   - `tidynest_0.1.0_x64_en-US.msi` — double-click to run the installer wizard, or
-   - `tidynest_0.1.0_x64-setup.exe` — run the setup executable and follow the prompts.
-2. Launch **TidyNest** from the Start menu.
+1. Download **one** of the installers above (or inspect all release notes and files on the [v0.1.1 release page](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.1)).
+2. Double-click the downloaded installer and follow the setup prompts.
+3. Launch **TidyNest** from the Start menu.
 
-> **SmartScreen warning:** builds are unsigned by default (see [Code signing](#code-signing-and-windows-application-control)). Windows may show "Windows protected your PC" — click **More info → Run anyway** if you trust the source. See [PRIVACY.md](PRIVACY.md) before installing.
+> **Unsigned installer warning:** TidyNest installers are currently **unsigned** (see [Code signing](#code-signing-and-windows-application-control)). Windows SmartScreen may display a warning, and **Smart App Control** or **organization-managed security policies** (such as WDAC/AppLocker) may block execution. Download installers only from the [official v0.1.1 GitHub release](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.1) and verify their **published SHA-256 checksums** listed on that page before running them. See [PRIVACY.md](PRIVACY.md) before installing.
 
-Requirements: Windows 10/11 x64. The app is not published for macOS or Linux yet.
+Requirements: Windows 10/11 x64. The desktop app is not published for macOS or Linux yet. To explore the interface without installing on Windows, see the [Browser demo](#browser-demo) below (sample data only; **not** the native Windows desktop application).
 
 ### Development builds (CI artifacts)
 
@@ -50,8 +49,8 @@ For unreleased development builds from `main` or pull requests, installers are a
 1. Open the repository's **Actions** tab and open the latest successful *Windows native build* run.
 2. Download the `tidynest-windows-bundles` artifact and extract it.
 3. In the extracted folder, use either:
-   - `msi/tidynest_0.1.0_x64_en-US.msi` — double-click to run the installer wizard, or
-   - `nsis/tidynest_0.1.0_x64-setup.exe` — run the setup executable and follow the prompts.
+   - `msi/tidynest_0.1.1_x64_en-US.msi` — double-click to run the installer wizard, or
+   - `nsis/tidynest_0.1.1_x64-setup.exe` — run the setup executable and follow the prompts.
 
 ## Browser demo
 
@@ -66,7 +65,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints. The demo cannot access real files; a **DEMO MODE** badge is shown in the app.
+Open the URL Vite prints. The browser demo is **not** the native Windows desktop application and cannot access real files; a **DEMO MODE** badge is shown in the app.
 
 ## Development and checks
 
