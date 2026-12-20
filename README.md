@@ -14,7 +14,7 @@ Explore the TidyNest interface directly in your browser without installing the W
 
 **Important:** The browser demo uses sample data and browser storage. It is not the native Windows desktop application and does not organize users' real files.
 
-For real file organization, download the Windows desktop application from the [v0.1.1 GitHub Release](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.1).
+For real file organization, download the Windows desktop application from the [v0.1.2 GitHub Release](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.2).
 
 ## Features
 
@@ -39,18 +39,23 @@ The screenshot below shows the browser demo Dashboard with sample data. All reco
 
 ## Install (Windows desktop app)
 
-TidyNest **v0.1.1** is a **public preview release** (not a stable production release yet). Download the Windows 10/11 x64 installers from the [TidyNest v0.1.1 GitHub Release](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.1):
+TidyNest **v0.1.2** is a **public preview release** (not a stable production release yet). Download the Windows 10/11 x64 installers from the [TidyNest v0.1.2 GitHub Release](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.2):
 
-- **NSIS installer (recommended for most users):** [Download NSIS installer (`tidynest_0.1.1_x64-setup.exe`)](https://github.com/lakshayapriya26/Tidynest/releases/download/v0.1.1/tidynest_0.1.1_x64-setup.exe) — self-contained `.exe` setup wizard for quick installation.
-- **MSI package:** [Download MSI (`tidynest_0.1.1_x64_en-US.msi`)](https://github.com/lakshayapriya26/Tidynest/releases/download/v0.1.1/tidynest_0.1.1_x64_en-US.msi) — standard Windows Installer package, useful if you prefer `.msi` deployment.
+- **NSIS installer (recommended for most users):** [Download NSIS installer (`tidynest_0.1.2_x64-setup.exe`)](https://github.com/lakshayapriya26/Tidynest/releases/download/v0.1.2/tidynest_0.1.2_x64-setup.exe) — self-contained `.exe` setup wizard for quick installation.
+- **MSI package:** [Download MSI (`tidynest_0.1.2_x64_en-US.msi`)](https://github.com/lakshayapriya26/Tidynest/releases/download/v0.1.2/tidynest_0.1.2_x64_en-US.msi) — standard Windows Installer package, useful if you prefer `.msi` deployment.
+
+Published SHA-256 checksums (also listed on the release page):
+
+- `tidynest_0.1.2_x64-setup.exe` — `e6ff0f25347b7a5f710f558ce483232ea37a97c4f8c0d3bfb277b59283d4394f`
+- `tidynest_0.1.2_x64_en-US.msi` — `212c7b193c1293ccb4e039809ba16c322631aafd248b63467906de9f4f82b4eb`
 
 To install:
 
-1. Download **one** of the installers above (or inspect all release notes and files on the [v0.1.1 release page](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.1)).
+1. Download **one** of the installers above (or inspect all release notes and files on the [v0.1.2 release page](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.2)).
 2. Double-click the downloaded installer and follow the setup prompts.
 3. Launch **TidyNest** from the Start menu.
 
-> **Unsigned installer warning:** TidyNest installers are currently **unsigned** (see [Code signing](#code-signing-and-windows-application-control)). Windows SmartScreen may display a warning, and **Smart App Control** or **organization-managed security policies** (such as WDAC/AppLocker) may block execution. Download installers only from the [official v0.1.1 GitHub release](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.1) and verify their **published SHA-256 checksums** listed on that page before running them. See [PRIVACY.md](PRIVACY.md) before installing.
+> **Unsigned installer warning:** TidyNest installers are currently **unsigned** (see [Code signing](#code-signing-and-windows-application-control)). Windows SmartScreen may display a warning, and **Smart App Control** or **organization-managed security policies** (such as WDAC/AppLocker) may block execution. Download installers only from the [official v0.1.2 GitHub release](https://github.com/lakshayapriya26/Tidynest/releases/tag/v0.1.2) and verify their SHA-256 checksums before running them. See [PRIVACY.md](PRIVACY.md) before installing.
 
 Requirements: Windows 10/11 x64. The desktop app is not published for macOS or Linux yet. To explore the interface without installing on Windows, see the [Browser demo](#browser-demo) below (sample data only; **not** the native Windows desktop application).
 
@@ -61,8 +66,8 @@ For unreleased development builds from `main` or pull requests, installers are a
 1. Open the repository's **Actions** tab and open the latest successful *Windows native build* run.
 2. Download the `tidynest-windows-bundles` artifact and extract it.
 3. In the extracted folder, use either:
-   - `msi/tidynest_0.1.1_x64_en-US.msi` — double-click to run the installer wizard, or
-   - `nsis/tidynest_0.1.1_x64-setup.exe` — run the setup executable and follow the prompts.
+   - `msi/tidynest_0.1.2_x64_en-US.msi` — double-click to run the installer wizard, or
+   - `nsis/tidynest_0.1.2_x64-setup.exe` — run the setup executable and follow the prompts.
 
 ## Browser demo
 
