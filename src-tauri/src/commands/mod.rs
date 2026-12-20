@@ -98,10 +98,15 @@ fn authorize_folder(app: &AppHandle, path: &Path, label: &str) -> Result<PathBuf
     Ok(canonical)
 }
 
-fn choose_and_authorize_folder(app: &AppHandle, label: &str) -> Result<PathBuf, String> {
+fn choose_and_authorize_folder(
+    app: &AppHandle,
+    window: &tauri::Window,
+    label: &str,
+) -> Result<PathBuf, String> {
     let selected = app
         .dialog()
         .file()
+        .set_parent(window)
         .blocking_pick_folder()
         .ok_or_else(|| "No folder selected".to_string())?;
     let path = selected
@@ -386,20 +391,22 @@ fn reserve_undo_paths(from: &Path, to: &Path, reserved: &mut HashSet<String>) ->
 
 #[tauri::command]
 pub async fn select_folder(
+    window: tauri::Window,
     app: AppHandle,
     selected_folders: State<'_, SelectedFolders>,
 ) -> Result<String, String> {
-    let path = choose_and_authorize_folder(&app, "source")?;
+    let path = choose_and_authorize_folder(&app, &window, "source")?;
     selected_folders.set_source(path.clone())?;
     Ok(path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
 pub async fn select_destination_folder(
+    window: tauri::Window,
     app: AppHandle,
     selected_folders: State<'_, SelectedFolders>,
 ) -> Result<String, String> {
-    let path = choose_and_authorize_folder(&app, "destination")?;
+    let path = choose_and_authorize_folder(&app, &window, "destination")?;
     selected_folders.set_destination(path.clone())?;
     Ok(path.to_string_lossy().to_string())
 }
