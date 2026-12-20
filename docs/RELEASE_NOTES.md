@@ -1,3 +1,26 @@
+# TidyNest v0.1.2 — Preview Release
+
+Preview release following v0.1.1, focused on a native folder-picker fix verified on Windows.
+
+## What's new since v0.1.1
+
+- **Folder-picker window parenting fix** — the native folder-selection dialog for watched folders (Settings → Watched Folders) and destination folders is now parented to the TidyNest window. Previously the dialog could open behind the app window or off-screen, which could make it appear that nothing happened and encourage repeated clicks that stacked multiple picker dialogs. Both the watched-folder and destination-folder pickers now open exactly one dialog in front of the application.
+
+## Verification status
+
+- 78 frontend tests passing (Vitest) and 44 Rust unit tests passing in CI on `windows-latest` (run on commit `071dc4f`).
+- Production build (`tsc -b && vite build`) clean.
+- Windows MSI and NSIS installers produced by CI.
+- **Manually verified on Windows (VMware):** watched-folder and destination-folder pickers each open exactly one dialog, in front of the TidyNest window.
+
+## Known limitations
+
+- Windows x64 only; installers are unsigned (SmartScreen warning expected).
+- Native crash recovery is covered by automated tests; an actual interrupted-operation crash has not yet been manually simulated on a live system.
+- See the v0.1.1 and v0.1.0 notes below for the full feature list and limitations.
+
+---
+
 # TidyNest v0.1.1 — Preview Release
 
 Preview release following v0.1.0, focused on undo reliability and crash-recovery hardening.
